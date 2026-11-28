@@ -44,7 +44,7 @@ def sample_canopy(paths, x, y):
                 valid=valid, candidate=candidate)
 
 
-def integrate_canopy(base, a, segments, sampled, d0, *, numba):
+def integrate_canopy(base, a, segments, sampled, d0, *, numba, terrain_only=False):
     """Public API placement on a shared Z domain; base positions/origin stay fixed."""
     from voxcity.generator.voxelizer import Voxelizer, NUMBA_AVAILABLE
     require(numba == NUMBA_AVAILABLE, 'Canopy.kernel', 'rounding mode differs from installed API')
@@ -63,8 +63,11 @@ def integrate_canopy(base, a, segments, sampled, d0, *, numba):
     require(d0 == fresh_d0 and np.array_equal(ground, conditioned)
             and np.allclose(ground-d0, a['effective_dem'], atol=1e-10, rtol=0),
             'Canopy.ground', 'D0/effective ground changed')
+    if terrain_only:
+        require(np.all(a['building_heights'] == 0), 'Canopy.building',
+                'terrain-only integration requires zero building heights')
     _, fresh_indices = audit_voxels(base, a['building_ids'], a['terrain_H'], segments,
-                                    a['effective_dem'], d0, numba=numba)
+                                    a['effective_dem'], d0, numba=numba, terrain_only=terrain_only)
     require(np.array_equal(fresh_indices, a['ground_indices']), 'Canopy.ground', 'ground indices changed')
     candidate = sampled['candidate']
     require(candidate.dtype == bool and sampled['valid'].dtype == bool
@@ -140,7 +143,7 @@ def integrate_canopy(base, a, segments, sampled, d0, *, numba):
 
 
 def integrate_common_canopy(base, a, segments, presence, top, bottom, valid, d0, *,
-                            profile, provenance, numba):
+                            profile, provenance, numba, terrain_only=False):
     """Place complete Meta canopy inputs already aligned to the base engine centres.
 
     Presence uses the mapped Envelope fields. Top and bottom are compatible
@@ -167,7 +170,7 @@ def integrate_common_canopy(base, a, segments, presence, top, bottom, valid, d0,
     require(not np.any(absent & candidate), "Canopy.common",
             "positive-depth Envelope conflicts with modelled absence")
     sampled = dict(top=top, bottom=bottom, valid=valid, candidate=candidate & present)
-    return integrate_canopy(base, a, segments, sampled, d0, numba=numba)
+    return integrate_canopy(base, a, segments, sampled, d0, numba=numba, terrain_only=terrain_only)
 
 
 def shared_grid(grid, tree_qa):
