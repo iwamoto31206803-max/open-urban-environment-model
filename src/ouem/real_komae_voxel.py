@@ -57,10 +57,13 @@ def effective_ground(ids, dem):
     return conditioned, float(conditioned.min())
 
 
-def audit_voxels(voxels, ids, dem, segments, effective, d0, *, numba):
+def audit_voxels(voxels, ids, dem, segments, effective, d0, *, numba, terrain_only=False):
     """Independent scalar QA after real public API execution, never model output."""
     require(voxels.ndim == 3 and voxels.shape[:2] == dem.shape == ids.shape == effective.shape,
             'voxel.shape', 'inconsistent common grid')
+    require(segments.shape == ids.shape, 'segments', 'segment grid shape differs')
+    if terrain_only:
+        require(np.all(ids == 0), 'buildings', 'terrain-only audit requires zero building IDs')
     # Numba receives float32 DEM but divides/adds using float64 voxel_size.
     # Promote before +0.5: float32 addition would round values just below a tie.
     kernel_dem = np.asarray(effective, dtype=np.float32 if numba else np.float64).astype(np.float64)
@@ -88,15 +91,19 @@ def audit_voxels(voxels, ids, dem, segments, effective, d0, *, numba):
             roofs.append(top)
             top_errors.append(top-target)
     require(np.array_equal(expected, voxels), 'voxel.scalar_qa', 'engine classes/position differ from scalar rules')
-    require(top_errors and max(abs(v) for v in top_errors) <= 2.0,
-            'roof', 'voxel top outside 2m discretization budget')
+    if not terrain_only:
+        require(top_errors and max(abs(v) for v in top_errors) <= 2.0,
+                'roof', 'voxel top outside 2m discretization budget')
     surface = d0 + ground
-    return dict(status='PASS', full_array_scalar_oracle='PASS',
+    qa = dict(status='PASS', full_array_scalar_oracle='PASS',
                 surface_upper_edge_minus_effective_ground=distribution(surface-(d0+effective)),
                 surface_upper_edge_minus_raw_terrain=distribution(surface-dem),
-                roof_upper_edge_minus_segment_envelope=distribution(top_errors),
+                roof_upper_edge_minus_segment_envelope=None if terrain_only else distribution(top_errors),
                 overlap_cells=overlaps, building_columns=int(np.count_nonzero(ids)),
-                missing_or_floating_or_buried_columns=0), ground
+                missing_or_floating_or_buried_columns=0)
+    if terrain_only:
+        qa['roof_qa_not_applicable_reason'] = 'terrain-only scene has no buildings'
+    return qa, ground
 
 
 def prepare_buildings(features, domain=DOMAIN):
@@ -150,17 +157,53 @@ def raster_buildings(frame, rectangle, dem, inventory):
     require(False, 'ground', 'engine ownership/height iteration did not stabilize')
 
 
-def execute_model(features, terrain, *, rectangle=None, extent=None):
-    from voxcity.geoprocessor.raster.core import compute_cell_center_coords, process_grid, create_cell_polygon
-    from voxcity.generator.voxelizer import Voxelizer, NUMBA_AVAILABLE
-    geographic = Transformer.from_crs(6677, 4326, always_xy=True)
-    extent = extent or Extent()
-    domain, roi = extent.domain, extent.analysis
-    xmin, ymin, xmax, ymax = domain
-    rectangle = rectangle or [geographic.transform(x, y) for x, y in
-                              ((xmin, ymin), (xmin, ymax), (xmax, ymax), (xmax, ymin))]
+def terrain_centres(terrain, domain, rectangle=None):
+    """Sample Standard Terrain on the actual nominal-1 m VoxCity centres."""
+    from voxcity.geoprocessor.raster.core import compute_cell_center_coords
+
+    if rectangle is None:
+        geographic = Transformer.from_crs(6677, 4326, always_xy=True)
+        xmin, ymin, xmax, ymax = domain
+        rectangle = [geographic.transform(x, y) for x, y in
+                     ((xmin, ymin), (xmin, ymax), (xmax, ymax), (xmax, ymin))]
     geom = compute_cell_center_coords(rectangle, 1.)
     dem, x, y = sample_dem(terrain, geom['lons'], geom['lats'])
+    return rectangle, geom, dem, x, y
+
+
+def build_terrain_only_base(terrain, domain):
+    """In-memory building-free baseline for the common canopy adapter."""
+    from voxcity.geoprocessor.raster.core import process_grid
+    from voxcity.generator.voxelizer import NUMBA_AVAILABLE, Voxelizer
+
+    _, geom, dem, x, y = terrain_centres(terrain, domain)
+    ids = np.zeros(dem.shape, dtype=np.int64)
+    heights = np.zeros_like(dem)
+    segments = np.empty(dem.shape, dtype=object)
+    for index in np.ndindex(dem.shape):
+        segments[index] = []
+    cover = np.ones(dem.shape, dtype=np.int64)  # experimental Bareland surface
+    conditioned, d0 = effective_ground(ids, dem)
+    effective = process_grid(ids, dem - d0)
+    require(np.array_equal(effective, conditioned - d0), 'effective_ground',
+            'terrain-only engine ground differs from source DEM relative to D0')
+    base = Voxelizer(1., 'Standard').generate_combined(
+        heights.copy(), segments.copy(), ids.copy(), cover, dem.copy(), heights.copy(),
+        print_class_info=False)
+    qa, ground = audit_voxels(base, ids, dem, segments, effective, d0,
+                              numba=NUMBA_AVAILABLE, terrain_only=True)
+    arrays = dict(building_ids=ids, building_heights=heights, terrain_H=dem,
+                  effective_ground_H=conditioned, effective_dem=effective, ground_indices=ground,
+                  centre_x=x, centre_y=y, centre_lon=geom['lons'], centre_lat=geom['lats'])
+    return base, arrays, segments, d0, NUMBA_AVAILABLE, qa
+
+
+def execute_model(features, terrain, *, rectangle=None, extent=None):
+    from voxcity.geoprocessor.raster.core import process_grid, create_cell_polygon
+    from voxcity.generator.voxelizer import Voxelizer, NUMBA_AVAILABLE
+    extent = extent or Extent()
+    domain, roi = extent.domain, extent.analysis
+    rectangle, geom, dem, x, y = terrain_centres(terrain, domain, rectangle or None)
     roi_mask = (x >= roi[0]) & (x < roi[2]) & (y >= roi[1]) & (y < roi[3])
     require(int(roi_mask.sum()) > 0, 'ROI', 'empty evaluation ROI')
     projected, inventory = prepare_buildings(features, domain)
