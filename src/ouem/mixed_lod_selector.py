@@ -183,18 +183,22 @@ def _building(node, member, bounds, project):
 
 def _member(archive, name, bounds, project, seen_buildings):
     info = archive.getinfo(name)
-    require(info.file_size <= 256*1024*1024, "Raw", "member exceeds 256MiB")
+    return _read_member(lambda: archive.open(info), name, info.file_size, bounds, project, seen_buildings)
+
+
+def _read_member(open_stream, name, size, bounds, project, seen_buildings):
+    require(size <= 256*1024*1024, "Raw", "member exceeds 256MiB")
     h, tail = hashlib.sha256(), b""
-    with archive.open(info) as stream:
+    with open_stream() as stream:
         while chunk := stream.read(1024*1024):
             h.update(chunk); data=tail+chunk
             require(b"\x00" not in data and b"<!DOCTYPE" not in data.upper() and b"<!ENTITY" not in data.upper(),
                     "Raw.XML", "DTD/entities/non-ASCII-compatible XML unsupported")
             tail=data[-16:]
-    identity = dict(member=name,sha256=h.hexdigest(),size_bytes=info.file_size)
+    identity = dict(member=name,sha256=h.hexdigest(),size_bytes=size)
     root, envelope, inside, dimensions, tags, xml_ids = None, False, False, [], [], set()
     rows, geometry = [], {}
-    with archive.open(info) as stream:
+    with open_stream() as stream:
         for event,node in ET.iterparse(stream,events=("start","end")):
             if root is None:
                 root=node
@@ -237,15 +241,19 @@ def _member(archive, name, bounds, project, seen_buildings):
     return identity,rows,geometry
 
 
+def _validate_selection(release, bounds):
+    require(isinstance(release,str) and release.strip(),"release","explicit source release required")
+    require(len(bounds)==4 and all(type(x) in (int,float) and math.isfinite(x) for x in bounds)
+            and bounds[0]<bounds[2] and bounds[1]<bounds[3],"AOI","finite increasing EPSG6677 bounds required")
+
+
 def select_raw(zip_path, members, *, release, bounds):
     """Validate every present LoD1/2 before AOI filtering; return un-clipped 3D faces.
 
     VALID means supported numerical/structural scope, not XSD/manifold/survey validity.
     LoD3/4 geometry is not interpreted, repaired or used as a fallback.
     """
-    require(isinstance(release,str) and release.strip(),"release","explicit source release required")
-    require(len(bounds)==4 and all(type(x) in (int,float) and math.isfinite(x) for x in bounds)
-            and bounds[0]<bounds[2] and bounds[1]<bounds[3],"AOI","finite increasing EPSG6677 bounds required")
+    _validate_selection(release, bounds)
     require(members and len(members)==len(set(members)),"members","nonempty unique members required")
     for name in members:
         p=PurePosixPath(name)
@@ -262,32 +270,44 @@ def select_raw(zip_path, members, *, release, bounds):
             identity,rows,geometry=_member(archive,member,bounds,project,seen)
             identities.append(identity);records.extend(rows);geometries.update(geometry)
     require(digest(zip_path)==before,"ZIP","input changed during selection","INPUT_CHANGED")
+    source = dict(zip_path=str(zip_path),zip_sha256=before,release=release,members=identities)
+    return _selection_manifest(source, bounds, records), geometries
+
+
+def _selection_manifest(source, bounds, records):
     records.sort(key=lambda r:r["source_id"])
     counts=lambda rows:{str(lod):sum(r["selected_lod"]==lod for r in rows) for lod in (1,2)}
     manifest=dict(schema=SCHEMA,profile=PROFILE,status="EXPERIMENTAL",execution_status="COMPLETED",
-        formal_acceptance="NOT_VERIFIED",source=dict(zip_path=str(zip_path),zip_sha256=before,release=release,members=identities),
+        formal_acceptance="NOT_VERIFIED",source=source,
         crs=CRS,aoi=dict(epsg=6677,bounds=list(bounds),predicate="selected full 3D geometry, XY-only intersects; boundary included; no clip"),
         namespaces=dict(bldg=B[1:-1],gml=G[1:-1]),input_unchanged=True,
         counts=dict(raw_buildings=len(records),selected_lods=counts(records),
             aoi_selected_lods=counts([r for r in records if r["aoi_intersects"]]),
             excluded_no_lod=sum(r["selected_lod"] is None for r in records)),records=records)
-    return manifest,geometries
+    return manifest
 
 
 def run(zip_path,members,*,release,bounds,output_dir):
     """Fresh output only; no success manifest on any failure."""
+    def verify(manifest):
+        require(digest(zip_path)==manifest["source"]["zip_sha256"],"ZIP","input changed before publication","INPUT_CHANGED")
+
+    return _publish(output_dir, lambda: select_raw(zip_path,members,release=release,bounds=bounds), verify)
+
+
+def _publish(output_dir, select, verify):
     out=Path(output_dir)
     out.mkdir()  # never overwrite/resume, including failed runs
     started=time.perf_counter()
     try:
-        manifest,geometries=select_raw(zip_path,members,release=release,bounds=bounds)
+        manifest,geometries=select()
         path=out/"geometries.jsonl"
         with path.open("xb") as stream:
             for row in manifest["records"]:
                 if row["selected_lod"] is not None:
                     stream.write(canonical(dict(source_id=row["source_id"],selected_lod=row["selected_lod"],
                                                 faces=geometries[row["source_id"]]))+b"\n")
-        require(digest(zip_path)==manifest["source"]["zip_sha256"],"ZIP","input changed before publication","INPUT_CHANGED")
+        verify(manifest)
         manifest.update(geometry_output=dict(path=path.name,sha256=digest(path),encoding="UTF-8 JSONL; ordered faces/rings/longitude,latitude,H"),
             implementation_sha256=digest(__file__),python=platform.python_version(),
             completed_at=datetime.now(timezone.utc).isoformat(),elapsed_seconds=time.perf_counter()-started)

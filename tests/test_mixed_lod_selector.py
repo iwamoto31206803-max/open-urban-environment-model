@@ -11,6 +11,7 @@ import pytest
 from shapely.geometry import box
 
 from ouem import mixed_lod_selector as m
+from ouem import mixed_lod_direct_gml as direct
 from ouem.native.building.source_h_lod2 import read_lod2
 
 G="{http://www.opengis.net/gml}"
@@ -78,6 +79,56 @@ def archive(tmp_path,nodes,second=None):
 
 def select(path,members=None):
     return m.select_raw(path,members or ["udx/bldg/a.gml"],release="authored-fixture",bounds=BOUNDS)
+
+
+def direct_fixture(tmp_path, payload):
+    gml = tmp_path / "a.gml"
+    gml.write_bytes(payload)
+    receipt = tmp_path / "download-receipts.json"
+    receipt.write_text(json.dumps([dict(
+        path="a.gml", bytes=len(payload), sha256=hashlib.sha256(payload).hexdigest(),
+        url="https://assets.cms.plateau.reearth.io/assets/authored-fixture/udx/bldg/a.gml",
+        started_at="2026-10-30T08:36:40+00:00", finished_at="2026-10-30T08:36:52+00:00",
+    )]), encoding="utf-8")
+    return gml, receipt, dict(dataset_root=tmp_path, release="authored-fixture", bounds=BOUNDS)
+
+
+def test_direct_gml_matches_zip_and_binds_receipt(tmp_path):
+    zipped = archive(tmp_path, [building(refs=True), building("lod1", two=False)])
+    with zipfile.ZipFile(zipped) as z:
+        gml, receipt, options = direct_fixture(tmp_path, z.read("udx/bldg/a.gml"))
+    expected, faces = select(zipped)
+    actual, direct_faces = direct.select(gml, receipt, **options)
+    assert actual["records"] == expected["records"]
+    assert actual["counts"] == expected["counts"]
+    assert direct_faces == faces
+    assert actual["source"]["members"] == expected["source"]["members"]
+    assert actual["source"]["receipt_sha256"] == hashlib.sha256(receipt.read_bytes()).hexdigest()
+    assert "zip_sha256" not in actual["source"]
+    out = tmp_path / "run"
+    direct.run(gml, receipt, **options, output_dir=out)
+    saved = (out / "manifest.json").read_bytes()
+    with pytest.raises(FileExistsError):
+        direct.run(gml, receipt, **options, output_dir=out)
+    assert (out / "manifest.json").read_bytes() == saved
+
+
+@pytest.mark.parametrize("failure", ["sha", "release", "duplicate_xml_id", "bad_lod2"])
+def test_direct_gml_fails_without_success_manifest(tmp_path, failure):
+    node = building(refs=True)
+    if failure == "bad_lod2":
+        next(n for n in node.iter() if X in n.attrib).set(X, "#missing")
+    nodes = [node, building()] if failure == "duplicate_xml_id" else [node]
+    gml, receipt, options = direct_fixture(tmp_path, xml(nodes))
+    if failure == "sha":
+        gml.write_bytes(gml.read_bytes().replace(b"authored", b"altered!"))
+    if failure == "release":
+        options["release"] = "different-release"
+    out = tmp_path / "run"
+    with pytest.raises(ValueError):
+        direct.run(gml, receipt, **options, output_dir=out)
+    assert not (out / "manifest.json").exists()
+    assert json.loads((out / "failure.json").read_bytes())["execution_status"] == "FAILED"
 
 
 @pytest.mark.parametrize("one,two,lod,reason",[(True,True,2,"LOD2_PRESENT_VALID"),(True,False,1,"LOD2_ABSENT_USE_LOD1"),(False,True,2,"LOD2_PRESENT_VALID"),(False,False,None,"NO_SUPPORTED_LOD1_OR_LOD2")])
