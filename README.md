@@ -13,7 +13,10 @@ sets the current development direction, staged milestones and evidence-limited c
 The earlier [v0.1 proposal](docs/planning/OUEM_Integrated_Roadmap_v0.1.md) remains historical.
 Roadmap priorities do not alter the Concept, Standards, or evidence/Acceptance status.
 
-## Roadmap M1 technical checkpoint — 2026-11-19
+The [Canopy Current State](docs/status/CANOPY_CURRENT_STATE.md) links the
+2026-11-29 bounded Kunitachi Stage 2 technical closeout and M4 handoff.
+
+## Roadmap M1 Stage 1 historical checkpoint — 2026-11-19
 
 The bounded **Meta CHMv2 → modelled canopy presence / absolute-Z envelope →
 existing VoxCity TREE** route has a same-scene real-data technical MATCH. With
