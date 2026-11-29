@@ -1,13 +1,24 @@
 # Canopy Current State
 
-Current documentation checkpoint: **2026-11-19**, through merged PR #203
-(`18d7cc272af5fca948239f4702297509954e72e8`).
-This is a review of repository code, GitHub execution reports and historical
-evidence, **not** a new local execution or independent rereading of the private
-`comparison.json` bytes. This [informational entry point](../OUEM_Documentation_Governance_v0.1.md)
+Current documentation checkpoint: **2026-11-29**. This update summarizes the
+recorded execution, saved-array QA and repeat comparison.
+This [informational entry point](../OUEM_Documentation_Governance_v0.1.md)
 does not change formal data contracts, scientific validation or acceptance.
 
-## Roadmap M1: bounded Meta CHM → VoxCity TREE technical checkpoint
+## Roadmap M1 Stage 2: bounded Kunitachi transfer
+
+The fixed 64 m terrain-only Kunitachi pilot attained the Stage 2 technical
+target. The [pilot closeout](../experiments/real_komae_solar/KUNITACHI_TERRAIN_ONLY_TREE.md#m1-stage-2-bounded-technical-closeout)
+owns the exact saved evidence, repeat comparison, GIS limits and M4 handoff.
+[Issue #215](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/215) records the execution and reviews. Overall M1 and formal
+Standard Canopy acceptance remain open.
+
+## Roadmap M1 Stage 1: bounded Komae technical checkpoint
+
+Historical evidence checkpoint: **2026-11-19**, through PR #203
+(`18d7cc272af5fca948239f4702297509954e72e8`). The report below is based on
+repository code and recorded execution evidence. The private comparison JSON
+was not independently reread for that documentation checkpoint.
 
 The following is a **limited technical success, not overall M1 or Standard Canopy
 acceptance**. The record concerns the single saved Komae PR #99
@@ -76,8 +87,8 @@ experimental lane from the accepted v0.1 path.
 ## Relationship to later municipality and Mixed-LoD work
 
 The [Kunitachi source preflight](../planning/OUEM_Kunitachi_Data_Source_Preflight_v0.1.md)
-records CHMv2 coverage/reading only; no Kunitachi Height Envelope, TREE voxel,
-Solar or GVI execution is established. The [Candidate B Mixed-LoD T5 closeout](../experiments/real_komae_source_h/MIXED_LOD_CANDIDATE_B_T5_4_CLOSURE.md)
+records the earlier 2 km source survey. The later 64 m pilot is linked above;
+Kunitachi Building integration, Solar and GVI remain future work. The [Candidate B Mixed-LoD T5 closeout](../experiments/real_komae_source_h/MIXED_LOD_CANDIDATE_B_T5_4_CLOSURE.md)
 was a Building + experimental Terrain model **without Canopy at the T5 checkpoint**.
 Its [E0 shadow test](../experiments/real_komae_source_h/MIXED_LOD_CANDIDATE_B_E0_SHADOW.md)
 was synthetic-only at that earlier stage. Subsequently,
@@ -120,7 +131,7 @@ Numerical placement and pair checks do not validate estimated crowns above roofs
 [Standard Canopy](../OUEM_Standard_Canopy_v0.1_Draft.md) remains **DRAFT**.
 Source-polygon profiles still require review of original polygon geometry
 and IDs where such source data are admitted; a derived polygon is **optional**
-for the CHM/raster-first analysis path under Concept v0.3. Full Native / Standard
+for the CHM/raster-first analysis path under [Concept v0.4 §4.3](../OUEM_Concept_Architecture_v0.4.md#43-樹冠). Full Native / Standard
 Canopy production and formal acceptance remain incomplete; the Canopy
 namespaces are placeholders.
 The implemented Envelope route does not complete that proposed lifecycle.
