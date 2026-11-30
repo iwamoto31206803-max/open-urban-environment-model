@@ -26,7 +26,7 @@ def authored_chain_environment(monkeypatch, tmp_path):
     package = Path(consumer.__file__).resolve().parents[1]
     # Use byte-identical implementation files within the fixture root, even
     # when pytest's temporary directory and the checkout are on different drives.
-    for module in (consumer, native, native.raw, native.bridge, standard):
+    for module in (consumer, native, native.raw, native.bridge, consumer.direct_gml, standard):
         original = Path(module.__file__).resolve()
         staged = tmp_path / "ouem" / original.relative_to(package)
         staged.parent.mkdir(parents=True, exist_ok=True)
@@ -124,6 +124,58 @@ def chain(ready, monkeypatch, tmp_path):
 def verify(chain, pinned=None):
     path,bounds,root,out = chain
     return consumer.run(path,pinned or consumer.digest(path),root,out,bounds=bounds)
+
+
+def test_direct_gml_and_dictionaries_through_consumer(inputs, monkeypatch, tmp_path):
+    from ouem.standardize.building import mixed_lod as standard
+    from test_mixed_lod_converter_bridge import MEMBER, RELEASE
+
+    receipt, old_selector, archive, native_out, bounds = inputs
+    bridge = standard.native.bridge
+    gml = tmp_path / Path(MEMBER).name
+    with ZipFile(archive) as zipped:
+        content = zipped.read(MEMBER)
+    # Bind one same-distribution coded attribute and leave geometry untouched.
+    root = ET.fromstring(content)
+    one = next(n for n in root.iter(B+"Building") if n.get(G+"id") == "one")
+    ET.SubElement(one, B+"usage", codeSpace="../../codelists/Building_usage.xml").text = "1"
+    content = ET.tostring(root, encoding="utf-8")
+    gml.write_bytes(content)
+    base = f"https://assets.cms.plateau.reearth.io/assets/{RELEASE}"
+    acq = tmp_path / "gml-receipt.json"
+    acq.write_text(json.dumps([dict(path=gml.name, url=f"{base}/{MEMBER}", bytes=len(content),
+        sha256=sha256(content).hexdigest(), started_at="2026-01-01T00:00:00Z", finished_at="2026-01-01T00:00:01Z")]))
+    selector = tmp_path / "direct"
+    saved = consumer.direct_gml.run(gml, acq, dataset_root=tmp_path, release=RELEASE, bounds=bounds, output_dir=selector)
+    name = "Building_usage.xml"
+    dictionary = b'<gml:Dictionary xmlns:gml="http://www.opengis.net/gml"/>'
+    stage = receipt.parent / "extracted"
+    for parent in (tmp_path, stage):
+        (parent / "codelists").mkdir()
+        (parent / "codelists" / name).write_bytes(dictionary)
+    codelist = tmp_path / "codelist-receipt.json"
+    codelist.write_text(json.dumps([dict(name=name, url=f"{base}/codelists/{name}", bytes=len(dictionary),
+                                        sha256=sha256(dictionary).hexdigest())]))
+    (stage / MEMBER).write_bytes(content)
+    record = json.loads(receipt.read_bytes())
+    record.update(raw_source=saved["source"], selector_manifest=bridge.artifact(selector/"manifest.json"),
+                  selector_geometry=bridge.artifact(selector/"geometries.jsonl"),
+                  extracted_member=bridge.artifact(stage/MEMBER),
+                  direct_artifacts=bridge.direct_artifacts(saved["source"], gml, codelist, stage))
+    receipt.write_text(json.dumps(record), encoding="utf-8")
+    monkeypatch.setattr(consumer, "BINARY_SHA", record["converter"]["binary"]["sha256"])
+    standard.native.run(receipt, consumer.digest(receipt), selector/"manifest.json", gml, native_out,
+                        member=MEMBER, release=RELEASE, bounds=bounds)
+    std = tmp_path / "direct-standard"
+    nm = native_out / "manifest.json"
+    standard.run(nm, consumer.digest(nm), std, bounds=bounds)
+    sm = std / "manifest.json"
+    result = consumer.run(sm, consumer.digest(sm), tmp_path, tmp_path/"direct-consumer", bounds=bounds)
+    assert result["consumer_validation"] == "PASS"
+    assert "raw_zip" not in result["artifacts"]
+    (stage / "codelists" / name).write_bytes(dictionary + b" ")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        consumer.run(sm, consumer.digest(sm), tmp_path, tmp_path/"altered-consumer", bounds=bounds)
 
 
 def record(path):

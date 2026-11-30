@@ -16,6 +16,8 @@ from shapely import from_wkb
 from shapely.geometry import box
 
 from ouem.native.building.source_h_geometry import inspect_geopackage, open_readonly, polygons, quoted, require
+from ouem import mixed_lod_direct_gml as direct_gml
+from ouem.mixed_lod_converter_bridge import direct_artifacts
 from ._source_h_geometry import decode
 from . import _mixed_lod_raw as city
 from .source_h_standard import Watch, strict_json, same_json
@@ -90,7 +92,12 @@ def graph(watch, manifest_path, pinned, bounds):
     require(standard["native_profile"] == NATIVE and standard["formal_acceptance"] == "NOT_VERIFIED",
             "Standard", "incompatible Native profile or acceptance")
     refs = standard["inputs"]
-    require(set(refs) == ARTIFACTS, "Standard.inputs", "incomplete or unexpected provenance graph")
+    direct = standard["raw_source"].get("kind") == "individual-gml"
+    expected = ARTIFACTS
+    if direct:
+        expected = (expected - {"raw_zip"}) | {"raw_gml", "raw_acquisition", "codelist_receipt"}
+        expected |= {key for key in refs if key.startswith(("codelist:", "staged_codelist:"))}
+    require(set(refs) == expected, "Standard.inputs", "incomplete or unexpected provenance graph")
     paths = {key: track(watch, key, ref) for key, ref in refs.items()}
     paths["standard"] = track(watch, "standard_gpkg", standard["output"])
     require(paths["standard"] == manifest_path.with_name("standard.gpkg") and standard["output"]["layer"] == "building",
@@ -98,7 +105,8 @@ def graph(watch, manifest_path, pinned, bounds):
     native, bridge, selector = (load(paths[k]) for k in ("native_manifest", "bridge_receipt", "selector_manifest"))
     declaration(native, "ouem-mixed-lod-native-manifest/v0.1", NATIVE)
     declaration(bridge, "ouem-mixed-lod-converter-bridge/v0.1")
-    declaration(selector, "ouem-raw-mixed-lod-selector-manifest/v0.1", "experimental-raw-citygml2-lod2-else-lod1-source-h/v0.1")
+    declaration(selector, "ouem-raw-mixed-lod-selector-manifest/v0.1", direct_gml.PROFILE if direct else
+                "experimental-raw-citygml2-lod2-else-lod1-source-h/v0.1")
     require(native["formal_acceptance"] == selector["formal_acceptance"] == "NOT_VERIFIED"
             and bridge["mixed_native_handoff"] == "ELIGIBLE" and selector["input_unchanged"] is True,
             "chain", "ineligible or incompatible records")
@@ -114,9 +122,24 @@ def graph(watch, manifest_path, pinned, bounds):
     source = selector["source"]
     for doc in (standard, native, bridge):
         same_json(doc["raw_source"], source, "Raw.source")
-    require(source["zip_path"] == str(paths["raw_zip"]) and source["zip_sha256"] == refs["raw_zip"]["sha256"]
-            and isinstance(source["release"], str) and source["release"].strip() and len(source["members"]) == 1,
-            "Raw.source", "ZIP/release/member identity differs")
+    require(isinstance(source["release"], str) and source["release"].strip() and len(source["members"]) == 1,
+            "Raw.source", "release/member identity differs")
+    if direct:
+        require(source["gml_path"] == str(paths["raw_gml"]) and source["receipt_path"] == str(paths["raw_acquisition"]),
+                "Raw.source", "individual GML or receipt path differs")
+        acquisition = load(paths["raw_acquisition"])
+        entry = source["acquisition"]
+        matches = [r for r in acquisition if r["path"] == entry["path"]]
+        require(matches == [entry] and entry["sha256"] == refs["raw_gml"]["sha256"]
+                and entry["bytes"] == refs["raw_gml"]["size_bytes"]
+                and entry["url"].endswith(f"/{source['release']}/{source['members'][0]['member']}"),
+                "Raw.source", "acquisition record changed")
+        linked = direct_artifacts(source, paths["raw_gml"], paths["codelist_receipt"], paths["bridge_receipt"].parent/"extracted")
+        require(linked == {k: refs[k] for k in expected - ARTIFACTS} == bridge["direct_artifacts"],
+                "Raw.source", "direct evidence graph differs")
+    else:
+        require(source["zip_path"] == str(paths["raw_zip"]) and source["zip_sha256"] == refs["raw_zip"]["sha256"],
+                "Raw.source", "ZIP identity differs")
     member = source["members"][0]
     require((member["sha256"], member["size_bytes"]) == (refs["extracted_member"]["sha256"], refs["extracted_member"]["size_bytes"])
             and paths["extracted_member"] == paths["bridge_receipt"].parent/"extracted"/member["member"],
@@ -154,6 +177,9 @@ def graph(watch, manifest_path, pinned, bounds):
             same_json(branch[kind], refs[key], f"Bridge.{key}")
             require(paths[key] == paths["bridge_receipt"].parent/f"lod{lod}{suffix}", key, "unexpected branch path")
     package = Path(__file__).resolve().parents[1]
+    if direct:
+        file = Path(direct_gml.__file__).resolve()
+        watch.capture("direct_impl", file.relative_to(watch.root).as_posix(), selector["direct_entry_sha256"])
     for key, impl, file in (("selector_impl", {"sha256":selector["implementation_sha256"]}, package/"mixed_lod_selector.py"),
                             ("bridge_impl", bridge["implementation"], package/"mixed_lod_converter_bridge.py"),
                             ("native_impl", native["implementation"], package/"native/building/mixed_lod.py"),
@@ -373,7 +399,11 @@ def run(manifest, pinned, artifact_root, output, *, bounds):
         standard,native,bridge,selector,paths,member = graph(watch,manifest,pinned,bounds)
         projection = zone_ix()
         xy = lambda lon,lat: projection(lon,lat,errcheck=True)
-        raw = city.read_zip(paths["raw_zip"],member["member"],member)
+        if "raw_gml" in paths:
+            require(paths["raw_gml"].stat().st_size <= 256*1024*1024, "Raw.member", "member exceeds resource limit")
+            raw = city.read_member(paths["raw_gml"].read_bytes(), member["member"], member)
+        else:
+            raw = city.read_zip(paths["raw_zip"],member["member"],member)
         selected, all_rows = raw_selection(raw,selector,paths["selector_geometry"],member["member"],bounds,xy)
         snapshots = converter_passes(raw,bridge,paths)
         verify_decisions(all_rows,selected,raw,native,bridge,selector)

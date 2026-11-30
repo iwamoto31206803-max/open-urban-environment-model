@@ -42,7 +42,7 @@ def verify_bridge(receipt_path, receipt_sha, selector, archive, *, member, relea
     geometry = selector.with_name("geometries.jsonl")
     artifacts = {key: bridge.artifact(path) for key, path in {
         "bridge_receipt": receipt_path, "selector_manifest": selector,
-        "selector_geometry": geometry, "raw_zip": archive,
+        "selector_geometry": geometry,
     }.items()}
     require(artifacts["bridge_receipt"]["sha256"] == receipt_sha, "Bridge", "receipt SHA mismatch")
     receipt = json.loads(receipt_path.read_bytes())
@@ -62,13 +62,20 @@ def verify_bridge(receipt_path, receipt_sha, selector, archive, *, member, relea
     for key, expected in (("raw_source", replay["source"]), ("aoi", replay["aoi"]),
                           ("crs", replay["crs"]), ("raw_counts", replay["counts"])):
         require(receipt[key] == expected, key, "Bridge and Raw replay disagree")
-    require(artifacts["raw_zip"]["sha256"] == replay["source"]["zip_sha256"],
-            "ZIP", "input changed before Raw replay")
+    if replay["source"].get("kind") == "individual-gml":
+        direct_refs = bridge.direct_artifacts(replay["source"], archive,
+            Path(receipt["direct_artifacts"]["codelist_receipt"]["path"]), receipt_path.parent / "extracted")
+        require(receipt["direct_artifacts"] == direct_refs, "Direct GML", "source/staged evidence differs")
+        artifacts.update(direct_refs)
+    else:
+        artifacts["raw_zip"] = bridge.artifact(archive)
+        require(artifacts["raw_zip"]["sha256"] == replay["source"]["zip_sha256"],
+                "ZIP", "input changed before Raw replay")
     extracted = receipt_path.parent / "extracted" / member
     identity = receipt["extracted_member"]
     require(identity["path"] == str(extracted)
             and identity["sha256"] == replay["source"]["members"][0]["sha256"],
-            "member", "extracted member is not bound to Raw ZIP")
+            "member", "staged member is not bound to the original input")
     artifacts["extracted_member"] = identity
     bridge.verify_artifact(identity)
     expected = bridge.expected_by_lod(replay["records"], selected, extracted)
