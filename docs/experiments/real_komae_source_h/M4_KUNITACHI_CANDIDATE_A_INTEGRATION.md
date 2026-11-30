@@ -92,3 +92,36 @@ Building Native公開からConsumerまで約22.1秒。ローカルではMixed-Lo
 - **領域と入力** — EPSG:6677、対象256×256 m、処理297×285 m、名目1 m。2025年PLATEAU個別GML・同じ公式配布の辞書25件から作成したMixed-LoD代表高さ、個別受入済み東京都多摩09LD1112のStandard TIFF、Meta CHMv2推定HAG・CR=0.60。共通樹冠Adapterと固定VoxCity 1.7.0 CPUで構築した。
 - **配置とQA** — Building Consumerの225棟中、対象179棟と周辺12棟に所有セルを確認した。周辺34棟は足跡全体に対する処理域支持が不足したため除外しており、樹木や建物の実在判定には用いない。実配列は285×297×47（3,978,315ボクセル）、D0=73.51899719238281 m。全域・対象別クラス数と配置QAは[実モデルと可視化](#実モデルと可視化)に記録。TREE→AIRはNo-Canopyと全配列一致し、GIS PointZの再読込も一致した。1×10⁻⁷ mの数値補修は実験用Adapterに限定し、最大境界Hausdorff距離2.75 nm、実行時に使用した補修対象2棟の613件の建物・セル照合で `>0.30` 判定の変化0。Standard形状と正式Adapterの挙動を維持した。
 - **保存と判定** — [出力SHA表](#実モデルと可視化)にmanifest、NPZ、PointZ GeoPackage、PNGの保管場所と識別情報を記録。実行約49.2秒はGIS出力・再読込を含む。ピークメモリは未計測。判定対象は候補Aの統合とGIS出力。M1全体・M4全体、自治体全域や全国への適用、環境評価への適格性は未確定。`terrain_integration_ready=false`、`scientific_validation=NOT_VERIFIED`、`formal_acceptance=NOT_VERIFIED` を継承する。次段階の条件は[ロードマップM4](../../planning/OUEM_Integrated_Roadmap_v0.2.md#m4--都市モデル環境解析の広域化)の提案に記す。
+
+## M4 Stage 2 — 保存候補Aの有限領域CPU評価
+
+**技術実行 COMPLETED、限定技術終了はレビュー待ち。** [Issue #232](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/232) の条件に従い、Stage 1の `manifest.json`、`model.npz`、`building_segments.json` を上記SHAで照合。元モデル285×297×47を再利用し、地形・建物・樹冠の再構築なし。全域で計算し、EPSG:6677の実XY中心から報告ROI `[-35076,-33504,-34964,-33392]`（112×112 m）を選んだ。対象AOIは256×256 m、処理域は297×285 m。
+
+- **観測点** — D0=73.51899719238281 m、建物列を除き、APIの要求値1.5 mに対する実配置は `k = surface index + 2`、`H = D0 + k + 0.5 m`。全域50,642点（AIR 49,540、TREE 1,102、除外34,003）。内側ROIは12,544中心、有効8,011点（AIR 7,747、TREE 264、除外4,533）。ROIの `k=2–4`、絶対H 76.019–78.019 m、実中心DEM・実効地盤の上約2.001–3.000 m（中央値2.536 m）。ケース対と両指標のvalid支持、保存実XY・Zを照合した。建物外点の歩道位置は未検証。
+- **B1** — 公開CPU `get_direct_solar_irradiance_map` をCurrent／No-Canopyに各1回。真方位135°、高度35°、DNI 800 W/m²、`k=.6`、`LAD=1`、屋根除外。保存回転−0.226794°と実軸の刻みを使用。ROI内の最短太陽方向退出距離は124.247 mで、保存47層を用いた保守的距離67.129 mを全8,011点で満たした。水平面瞬間直達の上限458.861149 W/m²、許容1×10⁻⁹ W/m²。負の低減0件、TREEなしケースは遮蔽ゼロまたは無遮蔽上限に一致。日照時間、実気象、散乱・積算は評価対象外。
+- **B2** — 公開CPU weighted first-TREE view indexのCurrent 1回。`mode=None`、`hit_values=(-2,)`、`inclusion_mode=True`、`fast_path=False`、`k=.5`、`LAD=1`、120方位×20仰角（±30°）、2スレッド。無次元。TREEをAIRへ置換した保存ケースと既存対照を根拠に、No-Canopyは共通有効点で理論値0、除外点はNaNとして保存。No-Canopy APIは呼び出していない。写真式緑視率や二値樹冠ヒット率への換算は未検証。
+
+| 指標 | 全域（診断） | 内側ROI |
+| --- | ---: | ---: |
+| B1 Current / No-Canopy平均（W/m²） | 209.306 / 238.718 | 131.992 / 211.245 |
+| B1 Current / No-Canopyの有効ゼロ | 25,291 / 24,296 | 4,929 / 4,323 |
+| B1低減平均（W/m²） | 29.412 | 79.252 |
+| B1正の低減点 | 4,343（8.58%） | 1,667（20.81%） |
+| B2 Current平均 / 中央値 | 0.033377 / 0.004138 | 0.075423 / 0.055781 |
+| B2有効ゼロ / 正値 | 12,489 / 38,153 | 258 / 7,753 |
+
+ROIのCurrent起点別平均は、B1低減 AIR 74.216／TREE 227.030 W/m²、B2 AIR 0.069277／TREE 0.255775。B2のTREE起点264点は同じ値を返した。起点別は同じ保存モデル内の条件付き分布で、因果解釈や現地の精度への外挿はしない。B1の方向条件は保存域内の幾何に限る。周辺34棟の除外、未取得の隣接メッシュ・領域外遮蔽物、B2の全方位支持は未解決。Stage 1の地盤変化−0.723～+0.918 m、建物上端差最大1.871 m、TREE上端差+0.310～1.792 mと、光学係数の未校正を継承する。`terrain_integration_ready=false`、科学的妥当性・正式統合受入 `NOT_VERIFIED`。
+
+### Stage 2保存結果とGIS
+
+Windows既存OUEM環境、VoxCity 1.7.0 CPU固定。実行基点 `23839778653ee2aabf3636fef4bcdda4508b9e18`、実行時ソースSHAはmanifest。B1の検査込み3.15秒、終了時working set約336 MiB（peak未計測）。B2公開API 10.12秒、標本peak約336 MiB（JIT・キャッシュ時間は分離せず）、保存・GIS・読戻し約1.03秒、全体約15.07秒。関連pytest 38件PASS（Rasterio・Affine・VoxCity／Matplotlib警告5件）。Windows／Ubuntu全体回帰は通常CI。
+
+`data/work/m4-candidate-a-environment-232/` の4枚の指標TIFFと `report_roi.tif`、`observer_valid.tif`、`observer_origin_display.tif`、`b1_directional_support.tif` をQGISで利用できる。EPSG:4326の実軸Affineは元の全中心と照合し、`row=nu−1−u, col=v`。値・CRS・Affine・マスクを再読込した。数値TIFFの除外はNaN NoData、指標の有効0は数値0。PNGのシアンは内側ROI、灰色は除外点。
+
+| ファイル | SHA-256 |
+| --- | --- |
+| `manifest.json` | `b9df05488731358cbc4cba063311819852c949cc334e9c63dc0092a22c188c78` |
+| `environment.npz` | `9d8fd7238955bd311c5b6489a795b94bb220d58a63a9d9378ef67d0aa61acf7a` |
+| `environment.png` | `9e18367ab3786017d47899703ccb0011ee489b936032e7d23f115b9d71f72ac3` |
+
+各TIFFと出力条件のSHAはmanifestを参照。実行入口は既存venvの `python -B -m ouem.kunitachi_candidate_a_environment --source data/work/m4-candidate-a-228 --output <新規作業先>`。候補Aの有限モデル内でのB1・B2評価とGIS出力について、Stage 2の限定技術終了を提案する。

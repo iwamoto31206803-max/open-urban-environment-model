@@ -219,17 +219,19 @@ def check_result(values, valid):
     require(np.all((values[valid] >= 0) & (values[valid] <= 1)), 'B2.range', 'outside dimensionless 0..1')
 
 
-def raster(path, values, affine):
+def raster(path, values, affine, *, metric=METRIC, units='dimensionless'):
     data = values[::-1, :].astype('uint8') if values.dtype == bool else values[::-1, :]
     nodata = np.nan if data.dtype.kind == 'f' else None
     with rasterio.open(path, 'w', driver='GTiff', count=1, crs=4326, transform=affine,
                        height=data.shape[0], width=data.shape[1], dtype=data.dtype,
                        nodata=nodata, compress='deflate') as ds:
         ds.write(data, 1)
-        ds.update_tags(metric=METRIC, units='dimensionless', uv_to_raster='row=nu-1-u; col=v')
+        ds.update_tags(metric=metric, units=units, uv_to_raster='row=nu-1-u; col=v')
     with rasterio.open(path) as ds:
         require(ds.crs.to_epsg() == 4326 and ds.transform == affine and ds.shape == data.shape and
-                np.array_equal(ds.read(1), data, equal_nan=True), 'B2.TIFF', 'CRS/affine/shape/values mismatch')
+                np.array_equal(ds.read(1), data, equal_nan=True)
+                and ds.tags().get('metric') == metric and ds.tags().get('units') == units,
+                'B2.TIFF', 'CRS/affine/shape/values/metadata mismatch')
         valid = ~np.isnan(data) if data.dtype.kind == 'f' else np.ones(data.shape, dtype=bool)
         require(np.array_equal(ds.read_masks(1) > 0, valid), 'B2.TIFF.mask', 'NoData/zero mask mismatch')
 

@@ -58,9 +58,9 @@ def statistics(now, absent, valid, region):
         reduction_cells=int((delta > tol).sum()), reduction_fraction=float((delta > tol).mean()) if use.any() else None)
 
 
-def validate_solar(now, absent, valid):
-    tol = SETTINGS["irradiance_tolerance_W_m2"]
-    baseline = SETTINGS["dni_W_m2"]*np.sin(np.deg2rad(SETTINGS["elevation_deg"]))
+def validate_solar(now, absent, valid, *, settings=SETTINGS):
+    tol = settings["irradiance_tolerance_W_m2"]
+    baseline = settings["dni_W_m2"]*np.sin(np.deg2rad(settings["elevation_deg"]))
     for values in (now, absent):
         require(values.shape == valid.shape and np.array_equal(np.isfinite(values), valid)
                 and np.isnan(values[~valid]).all(), "solar.mask", "invalid/NaN observer support differs")
@@ -78,11 +78,17 @@ def validate_solar(now, absent, valid):
 
 def calculate_pair(current, absent, a, grid, high, low, xy, d0):
     observer = common_observers(current, absent, a["building_ids"], xy, d0)
+    values, qa = calculate_observed_pair(current, absent, a, grid, high, low, observer["observer_valid"], settings=SETTINGS)
+    return values | observer, qa
+
+
+def calculate_observed_pair(current, absent, a, grid, high, low, valid, *, settings):
+    """Run the two APIs after the caller has validated the saved observer support."""
     before = {key: value.copy() for key, value in a.items() if key != "building_segments"}
     segments = json.dumps(a["building_segments"].tolist(), allow_nan=False)
     cases_before = [v.copy() for v in (current, absent, high, low)]
-    result = [direct_solar_at_saved_grid(vox, a, grid, high, low, azimuth=SETTINGS["azimuth_true_deg"],
-              elevation=SETTINGS["elevation_deg"], dni=SETTINGS["dni_W_m2"])
+    result = [direct_solar_at_saved_grid(vox, a, grid, high, low, azimuth=settings["azimuth_true_deg"],
+              elevation=settings["elevation_deg"], dni=settings["dni_W_m2"])
               for vox in (current, absent)]
     for key, value in before.items():
         require(np.array_equal(value, a[key]), "solar.inputs", "API changed array: "+key)
@@ -90,10 +96,10 @@ def calculate_pair(current, absent, a, grid, high, low, xy, d0):
             and all(np.array_equal(old, new) for old, new in zip(cases_before, (current, absent, high, low))),
             "solar.inputs", "API changed saved cases/canopy/segments")
     now, no_canopy = result
-    reduction, qa = validate_solar(now, no_canopy, observer["observer_valid"])
+    reduction, qa = validate_solar(now, no_canopy, valid, settings=settings)
     if not np.any(current == -2):
         require(np.array_equal(now, no_canopy, equal_nan=True), "solar.no_tree", "identical no-TREE cases differ")
-    return dict(current=now, no_canopy=no_canopy, reduction=reduction, **observer), qa
+    return dict(current=now, no_canopy=no_canopy, reduction=reduction), qa
 
 
 def export_raster(path, values, xy, roi, bounds, *, mask=False, reduction=False):
