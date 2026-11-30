@@ -95,7 +95,9 @@ Building Native公開からConsumerまで約22.1秒。ローカルではMixed-Lo
 
 ## M4 Stage 2 — 保存候補Aの有限領域CPU評価
 
-**技術実行 COMPLETED、限定技術終了はレビュー待ち。** [Issue #232](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/232) の条件に従い、Stage 1の `manifest.json`、`model.npz`、`building_segments.json` を上記SHAで照合。元モデル285×297×47を再利用し、地形・建物・樹冠の再構築なし。全域で計算し、EPSG:6677の実XY中心から報告ROI `[-35076,-33504,-34964,-33392]`（112×112 m）を選んだ。対象AOIは256×256 m、処理域は297×285 m。
+**限定技術終了承認済み（2026-11-30、JST）。** [Issue #234](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/234) は、[PR #233](https://github.com/iwamoto31206803-max/open-urban-environment-model/pull/233) と[保存実行報告](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/232#issuecomment-7278930634)に基づき、候補Aの有限モデルと内側ROIのCPU評価を承認した。8,011点、B1平均低減79.252 W/m²、B2平均0.075423、全体15.07秒。B1の方向支持は保存モデル内の判定。文中の実行記録と光学・観測高さ・コンテキストの制約を継承し、科学的妥当性と正式統合受入は未検証。
+
+**技術実行 COMPLETED。** [Issue #232](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/232) の条件に従い、Stage 1の `manifest.json`、`model.npz`、`building_segments.json` を上記SHAで照合。元モデル285×297×47を再利用し、地形・建物・樹冠の再構築なし。全域で計算し、EPSG:6677の実XY中心から報告ROI `[-35076,-33504,-34964,-33392]`（112×112 m）を選んだ。対象AOIは256×256 m、処理域は297×285 m。
 
 - **観測点** — D0=73.51899719238281 m、建物列を除き、APIの要求値1.5 mに対する実配置は `k = surface index + 2`、`H = D0 + k + 0.5 m`。全域50,642点（AIR 49,540、TREE 1,102、除外34,003）。内側ROIは12,544中心、有効8,011点（AIR 7,747、TREE 264、除外4,533）。ROIの `k=2–4`、絶対H 76.019–78.019 m、実中心DEM・実効地盤の上約2.001–3.000 m（中央値2.536 m）。ケース対と両指標のvalid支持、保存実XY・Zを照合した。建物外点の歩道位置は未検証。
 - **B1** — 公開CPU `get_direct_solar_irradiance_map` をCurrent／No-Canopyに各1回。真方位135°、高度35°、DNI 800 W/m²、`k=.6`、`LAD=1`、屋根除外。保存回転−0.226794°と実軸の刻みを使用。ROI内の最短太陽方向退出距離は124.247 mで、保存47層を用いた保守的距離67.129 mを全8,011点で満たした。水平面瞬間直達の上限458.861149 W/m²、許容1×10⁻⁹ W/m²。負の低減0件、TREEなしケースは遮蔽ゼロまたは無遮蔽上限に一致。日照時間、実気象、散乱・積算は評価対象外。
