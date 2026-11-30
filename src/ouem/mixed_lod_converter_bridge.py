@@ -7,10 +7,12 @@ from pathlib import Path, PurePosixPath
 import platform
 import shutil
 import subprocess
+from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
 from ouem import mixed_lod_selector as raw
+from ouem import mixed_lod_direct_gml as direct
 from ouem.native.building.source_h_geometry import inspect_geopackage, polygons, require
 from ouem.native.building.source_h_lod2 import _signature
 from ouem.real_komae_source_h import CLI_SHA, write
@@ -43,7 +45,15 @@ def load_selector(manifest_path, zip_path, member, release, bounds):
     identity = saved["geometry_output"]
     require(identity["path"] == geometry_path.name and raw.digest(geometry_path) == identity["sha256"],
             "selector", "geometry artifact hash mismatch")
-    replay, selected = raw.select_raw(zip_path, [member], release=release, bounds=bounds)
+    source = saved["source"]
+    if saved.get("profile") == direct.PROFILE:
+        require(source["gml_path"] == str(zip_path) and source["members"][0]["member"] == member,
+                "selector", "direct member identity differs")
+        root = zip_path.parents[len(PurePosixPath(source["acquisition"]["path"]).parts)-1]
+        replay, selected = direct.select(zip_path, source["receipt_path"], dataset_root=root,
+                                         release=release, bounds=bounds)
+    else:
+        replay, selected = raw.select_raw(zip_path, [member], release=release, bounds=bounds)
     for key, value in replay.items():
         require(saved.get(key) == value, "selector."+key, "saved selection differs from Raw replay")
     with geometry_path.open("rb") as stream:
@@ -69,6 +79,42 @@ def extract(zip_path, member, destination):
             with archive.open(info) as source, target.open("xb") as output:
                 shutil.copyfileobj(source, output)
     return destination / member
+
+
+def direct_artifacts(source, gml, receipt, staged):
+    """Bind official, same-distribution dictionaries and their isolated staged copies."""
+    acquisition = Path(source["receipt_path"])
+    records = json.loads(receipt.read_bytes())
+    require(isinstance(records, list), "codelists", "acquisition receipt list required")
+    result = dict(raw_gml=artifact(gml), raw_acquisition=artifact(acquisition),
+                  codelist_receipt=artifact(receipt))
+    require(result["raw_gml"]["sha256"] == source["members"][0]["sha256"]
+            and result["raw_acquisition"]["sha256"] == source["receipt_sha256"],
+            "Direct GML", "source identity changed")
+    content = gml.read_bytes()
+    require(b"\x00" not in content and b"<!DOCTYPE" not in content.upper()
+            and b"<!ENTITY" not in content.upper(), "Raw.XML", "unsupported XML declaration")
+    references = {node.get("codeSpace") for node in ET.fromstring(content).iter() if "codeSpace" in node.attrib}
+    prefix = "../../codelists/"
+    names = {value.removeprefix(prefix) for value in references}
+    require(all(value.startswith(prefix) for value in references)
+            and all(name.endswith(".xml") and PurePosixPath(name).name == name and "\\" not in name for name in names)
+            and len(records) == len(names) and {row["name"] for row in records} == names,
+            "codelists", "expected exactly the referenced local XML dictionaries")
+    base = source["acquisition"]["url"].rsplit("/udx/bldg/", 1)[0]
+    for row in records:
+        name = row["name"]
+        path = receipt.parent / "codelists" / name
+        identity = artifact(path)
+        require(row["url"] == f"{base}/codelists/{name}" and urlsplit(row["url"]).scheme == "https"
+                and (identity["size_bytes"], identity["sha256"]) == (row["bytes"], row["sha256"]),
+                name, "dictionary source or bytes differ from receipt")
+        result[f"codelist:{name}"] = identity
+        if staged is not None:
+            copy = staged / "codelists" / name
+            require(artifact(copy) == identity | {"path": str(copy)}, name, "staged dictionary differs")
+            result[f"staged_codelist:{name}"] = artifact(copy)
+    return result
 
 
 def expected_by_lod(records, selected, extracted):
@@ -153,7 +199,7 @@ def convert(binary, extracted, lod, out, expected):
     return execution
 
 
-def run(manifest_path, zip_path, binary, out, *, member, release, bounds):
+def run(manifest_path, zip_path, binary, out, *, member, release, bounds, codelist_receipt=None):
     manifest_path, zip_path, binary, out = (Path(p).resolve() for p in (manifest_path, zip_path, binary, out))
     out.mkdir()  # New run only, including rejected runs.
     report = dict(schema=SCHEMA, status="EXPERIMENTAL", execution_status="FAILED",
@@ -172,7 +218,22 @@ def run(manifest_path, zip_path, binary, out, *, member, release, bounds):
         version = subprocess.run([str(binary), "--version"], check=True, capture_output=True, text=True).stdout.strip()
         require(version == VERSION, "Converter", "unexpected version")
         report["converter"]["version"] = version
-        extracted = extract(zip_path, member, out / "extracted")
+        stage = out / "extracted"
+        if replay["source"].get("kind") == "individual-gml":
+            require(codelist_receipt is not None, "Direct GML", "codelist acquisition receipt required")
+            codelist_receipt = Path(codelist_receipt).resolve(strict=True)
+            sources = direct_artifacts(replay["source"], zip_path, codelist_receipt, None)
+            (stage / "codelists").mkdir(parents=True)
+            for key, identity in sources.items():
+                if key.startswith("codelist:"):
+                    shutil.copyfile(verify_artifact(identity), stage / "codelists" / key.split(":", 1)[1])
+            extracted = stage / member
+            extracted.parent.mkdir(parents=True)
+            shutil.copyfile(zip_path, extracted)
+            report["direct_artifacts"] = direct_artifacts(replay["source"], zip_path, codelist_receipt, stage)
+        else:
+            require(codelist_receipt is None, "ZIP", "separate dictionaries only apply to direct GML")
+            extracted = extract(zip_path, member, stage)
         report["extracted_member"] = artifact(extracted)
         require(report["extracted_member"]["sha256"] == replay["source"]["members"][0]["sha256"],
                 "ZIP", "extracted member hash mismatch")
@@ -194,7 +255,11 @@ def run(manifest_path, zip_path, binary, out, *, member, release, bounds):
         for key in ("selector_manifest", "selector_geometry", "extracted_member", "implementation"):
             verify_artifact(report[key])
         verify_artifact(report["converter"]["binary"])
-        require(raw.digest(zip_path) == replay["source"]["zip_sha256"], "ZIP", "input changed")
+        if "direct_artifacts" in report:
+            for identity in report["direct_artifacts"].values():
+                verify_artifact(identity)
+        else:
+            require(raw.digest(zip_path) == replay["source"]["zip_sha256"], "ZIP", "input changed")
         for branch in report["branches"].values():
             if "gpkg" in branch:
                 verify_artifact(branch["gpkg"])
@@ -214,14 +279,19 @@ def run(manifest_path, zip_path, binary, out, *, member, release, bounds):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for flag in ("selector-manifest", "zip", "converter", "output-dir"):
+    for flag in ("selector-manifest", "converter", "output-dir"):
         parser.add_argument("--"+flag, required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--zip", type=Path)
+    source.add_argument("--gml", type=Path)
+    parser.add_argument("--codelist-receipt", type=Path)
     parser.add_argument("--member", required=True)
     parser.add_argument("--release", required=True)
     parser.add_argument("--bounds", required=True, nargs=4, type=float)
     args = parser.parse_args()
-    report = run(args.selector_manifest, args.zip, args.converter, args.output_dir,
-                 member=args.member, release=args.release, bounds=args.bounds)
+    report = run(args.selector_manifest, args.zip or args.gml, args.converter, args.output_dir,
+                 member=args.member, release=args.release, bounds=args.bounds,
+                 codelist_receipt=args.codelist_receipt)
     print(report.get("error", report["mixed_native_handoff"]))
     return 0 if report["mixed_native_handoff"] == "ELIGIBLE" else 1
 

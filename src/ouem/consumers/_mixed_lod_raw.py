@@ -110,6 +110,10 @@ def read_zip(path, member, expected):
         info = archive.getinfo(member)
         require(info.file_size <= 256*1024*1024, "Raw.member", "member exceeds resource limit")
         content = archive.read(info)
+    return read_member(content, member, expected)
+
+
+def read_member(content, member, expected):
     require(expected == dict(member=member, size_bytes=len(content), sha256=sha256(content).hexdigest()),
             "Raw.member", "member identity mismatch")
     require(b"\x00" not in content and b"<!DOCTYPE" not in content.upper() and b"<!ENTITY" not in content.upper(),

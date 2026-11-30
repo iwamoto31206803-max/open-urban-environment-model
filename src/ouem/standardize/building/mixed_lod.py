@@ -50,7 +50,8 @@ def validate_native(manifest_path, manifest_sha, bounds):
     bridge_ref = supplied["bridge_receipt"]
     artifacts, upstream, replay, selected, snapshots = native.verify_bridge(
         Path(bridge_ref["path"]), bridge_ref["sha256"], Path(supplied["selector_manifest"]["path"]),
-        Path(supplied["raw_zip"]["path"]), member=record["raw_source"]["members"][0]["member"],
+        Path(supplied["raw_gml" if record["raw_source"].get("kind") == "individual-gml" else "raw_zip"]["path"]),
+        member=record["raw_source"]["members"][0]["member"],
         release=record["raw_source"]["release"], bounds=bounds)
     require(artifacts == supplied and all(record[key] == replay[key] for key in ("aoi", "crs"))
             and record["raw_source"] == replay["source"] and record["converter"] == upstream["converter"],

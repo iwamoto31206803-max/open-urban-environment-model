@@ -112,6 +112,37 @@ def test_public_voxcity_sloped_grid_and_export_readback(tmp_path):
     assert np.array_equal(np.load(output/'voxels.npy', allow_pickle=False), arrays['voxels'])
 
 
+def test_candidate_a_runner_with_complete_and_crossing_context(tmp_path, monkeypatch):
+    from ouem import kunitachi_candidate_a as candidate
+    from ouem.height_envelope import GridSpec
+    from ouem.consumers.source_h_standard import Watch
+
+    x0, y0 = -35174, -33593
+    domain = (x0, y0, x0+24, y0+24)
+    target = (x0+4, y0+4, x0+20, y0+20)
+    monkeypatch.setattr(candidate, 'DOMAIN', domain)
+    monkeypatch.setattr(candidate, 'TARGET', target)
+    dem = np.full((24, 24), 10.)
+    hag = np.zeros_like(dem)
+    hag[4:8, 14:18] = 4
+    paths = [tmp_path/name for name in ('dem.tif', 'hag.tif', 'top.tif', 'bottom.tif', 'state.tif')]
+    for path, values in zip(paths, (dem, hag, dem+hag, dem+.4*hag, np.ones_like(dem)), strict=True):
+        terrain(path, values, domain)
+    features = {name: (box_tree(x, y, 3, top=16.), 2, None) for name, x, y in (
+        ('target', x0+8, y0+8), ('context', x0+1, y0+1), ('crossing', x0-1, y0+12))}
+    monkeypatch.setattr(candidate, 'bind_inputs', lambda *args: (
+        Watch(tmp_path), GridSpec(domain), paths[0], paths[1], paths[2:], features, {'target'}))
+    out = tmp_path/'integrated'
+    result = candidate.run(tmp_path, None, None, None, None, 'authored', out)
+    assert result['status'] == 'COMPLETED'
+    assert result['building']['context_excluded_without_full_support'] == ['crossing']
+    assert {r['source_id'] for r in result['building']['selected_buildings']} == {'target', 'context'}
+    assert result['canopy']['tree_columns'] == 16
+    with np.load(out/'model.npz', allow_pickle=False) as data:
+        assert np.array_equal(np.where(data['tree'], 0, data['current']), data['no_canopy'])
+    assert (out/'scene_points.gpkg').is_file() and (out/'scene_preview.png').is_file()
+
+
 def test_engine_overlap_id_remapping_fails_explicitly(tmp_path):
     path = tmp_path/'dem.tif'
     terrain(path, np.full((128, 128), 10, dtype='float32'), m.DOMAIN)

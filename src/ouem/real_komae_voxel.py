@@ -198,11 +198,12 @@ def build_terrain_only_base(terrain, domain):
     return base, arrays, segments, d0, NUMBA_AVAILABLE, qa
 
 
-def execute_model(features, terrain, *, rectangle=None, extent=None):
+def execute_model(features, terrain, *, rectangle=None, extent=None, processing_bounds=None,
+                  target_source_ids=None):
     from voxcity.geoprocessor.raster.core import process_grid, create_cell_polygon
     from voxcity.generator.voxelizer import Voxelizer, NUMBA_AVAILABLE
     extent = extent or Extent()
-    domain, roi = extent.domain, extent.analysis
+    domain, roi = processing_bounds or extent.domain, extent.analysis
     rectangle, geom, dem, x, y = terrain_centres(terrain, domain, rectangle or None)
     roi_mask = (x >= roi[0]) & (x < roi[2]) & (y >= roi[1]) & (y < roi[3])
     require(int(roi_mask.sum()) > 0, 'ROI', 'empty evaluation ROI')
@@ -214,6 +215,17 @@ def execute_model(features, terrain, *, rectangle=None, extent=None):
     nx, ny = dem.shape
     actual_domain = Polygon([origin, origin+nx*u, origin+nx*u+ny*v, origin+ny*v])
     included = geographic_frame.geometry.intersects(actual_domain)
+    context_exclusions = []
+    if target_source_ids is not None:
+        targets = geographic_frame.source_id.isin(target_source_ids)
+        contained = geographic_frame.geometry.map(actual_domain.covers)
+        # The nominal projected domain is independently binding. The engine
+        # rectangle can differ slightly after transforming its corner points.
+        contained &= projected.geometry.map(box(*domain).covers)
+        require(set(geographic_frame.loc[targets, 'source_id']) == set(target_source_ids)
+                and (included & contained)[targets].all(), 'target', 'target footprint lacks full domain support')
+        context_exclusions = geographic_frame.loc[~targets & ~(included & contained), 'source_id'].tolist()
+        included &= contained
     selected = geographic_frame.loc[included].copy()
     require(len(selected) > 0, 'buildings', 'no building intersects actual engine domain')
     require(selected.is_valid.all(), 'footprint', 'invalid selected geographic footprint; no implicit repair')
@@ -279,7 +291,8 @@ def execute_model(features, terrain, *, rectangle=None, extent=None):
                 origin_lonlat=origin.tolist(), u_step_lonlat=u.tolist(), v_step_lonlat=v.tolist(),
                 adjusted_horizontal_mesh_m=list(map(float, geom['adj_mesh'])), shape=list(voxels.shape),
                 projected_reference_crs='EPSG:6677', projected_domain_bounds=list(domain),
-                projected_evaluation_ROI_bounds=list(roi), halo_m=extent.buffer_m, evaluation_cell_count=int(roi_mask.sum()),
+                projected_evaluation_ROI_bounds=list(roi), halo_m=extent.buffer_m if processing_bounds is None else None,
+                evaluation_cell_count=int(roi_mask.sum()),
                 centre_mapping='origin+(i+0.5)*u_step+(j+0.5)*v_step; no flip/transpose',
                 axis0_true_azimuth_deg=float(azimuth),
                 D0_raw_H_m=float(dem.min()), D0_effective_H_m=d0_effective,
@@ -300,6 +313,8 @@ def execute_model(features, terrain, *, rectangle=None, extent=None):
                                  'Source-declared H/T.P. compatibility and numerical diagnostics are not survey verification.',
                                  'Context buffer is a chosen geometry domain, not demonstrated sufficient for future solar conditions.',
                                  'No canopy, solar, land-cover observations, visual/formal acceptance or eligibility approval.'])
+    if target_source_ids is not None:
+        metadata.update(target_source_ids=sorted(target_source_ids), context_excluded_without_full_support=context_exclusions)
     arrays = dict(voxels=voxels, building_ids=ids, building_heights=heights, terrain_H=dem,
                   effective_dem=effective, effective_ground_H=conditioned, ground_indices=ground_indices,
                   centre_lon=geom['lons'], centre_lat=geom['lats'], centre_x=x, centre_y=y, roi_mask=roi_mask)
