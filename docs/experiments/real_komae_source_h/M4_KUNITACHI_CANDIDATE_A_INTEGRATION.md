@@ -84,3 +84,11 @@ Building Native公開からConsumerまで約22.1秒。ローカルではMixed-Lo
 | 別保存 `integrated_3d.png` | `72db988e7e9a4bce1ebf7b74295dc77b240a1dd3773108089da10fc193cc8408` |
 
 候補Aの有限領域について、実Building・Terrain・推定Canopyを一つの3Dボクセルモデルへ接続し、GISへの出力を確認するM4 Stage 1限定技術実証の完了を提案する。未保存メッシュからの越境、周辺34棟の全形状地盤支持、環境解析に必要な周辺領域、鉛直整合と現地精度は未検証。統合の `terrain_integration_ready=false`、`scientific_validation=NOT_VERIFIED`、`formal_acceptance=NOT_VERIFIED` を維持する。
+
+## M4 Stage 1 限定技術終了記録
+
+**2026-11-30（JST）、国立市候補Aに限り技術実証完了。** [オーナー承認 #230](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/230) は、独立レビュー済み [PR #229](https://github.com/iwamoto31206803-max/open-urban-environment-model/pull/229)（HEAD `92c4056f7cc91719ff534d5d702c102d460741dc`、mainマージ `fe59db600ef30fbbe4ee6f107b9c36ddb876e730`）の実行記録と、[Windows・Ubuntu双方の全回帰PASS](https://github.com/iwamoto31206803-max/open-urban-environment-model/actions/runs/46407964074)に基づく。この終了記録は保存証拠を継承する。
+
+- **領域と入力** — EPSG:6677、対象256×256 m、処理297×285 m、名目1 m。2025年PLATEAU個別GML・同じ公式配布の辞書25件から作成したMixed-LoD代表高さ、個別受入済み東京都多摩09LD1112のStandard TIFF、Meta CHMv2推定HAG・CR=0.60。共通樹冠Adapterと固定VoxCity 1.7.0 CPUで構築した。
+- **配置とQA** — Building Consumerの225棟中、対象179棟と周辺12棟に所有セルを確認した。周辺34棟は足跡全体に対する処理域支持が不足したため除外しており、樹木や建物の実在判定には用いない。実配列は285×297×47（3,978,315ボクセル）、D0=73.51899719238281 m。全域・対象別クラス数と配置QAは[実モデルと可視化](#実モデルと可視化)に記録。TREE→AIRはNo-Canopyと全配列一致し、GIS PointZの再読込も一致した。1×10⁻⁷ mの数値補修は実験用Adapterに限定し、最大境界Hausdorff距離2.75 nm、実行時に使用した補修対象2棟の613件の建物・セル照合で `>0.30` 判定の変化0。Standard形状と正式Adapterの挙動を維持した。
+- **保存と判定** — [出力SHA表](#実モデルと可視化)にmanifest、NPZ、PointZ GeoPackage、PNGの保管場所と識別情報を記録。実行約49.2秒はGIS出力・再読込を含む。ピークメモリは未計測。判定対象は候補Aの統合とGIS出力。M1全体・M4全体、自治体全域や全国への適用、環境評価への適格性は未確定。`terrain_integration_ready=false`、`scientific_validation=NOT_VERIFIED`、`formal_acceptance=NOT_VERIFIED` を継承する。次段階の条件は[ロードマップM4](../../planning/OUEM_Integrated_Roadmap_v0.2.md#m4--都市モデル環境解析の広域化)の提案に記す。

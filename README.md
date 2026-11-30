@@ -15,6 +15,10 @@ Roadmap priorities do not alter the Concept, Standards, or evidence/Acceptance s
 
 The [Canopy Current State](docs/status/CANOPY_CURRENT_STATE.md) links the
 2026-11-29 bounded Kunitachi Stage 2 technical closeout and M4 handoff.
+The [Kunitachi Candidate A closeout](docs/experiments/real_komae_source_h/M4_KUNITACHI_CANDIDATE_A_INTEGRATION.md#m4-stage-1-限定技術終了記録)
+records the approved M4 Stage 1 technical result for the integrated Building,
+Terrain and Canopy model. The roadmap proposes a separate Stage 2 CPU evaluation
+of the saved scene within a finite domain.
 
 ## Roadmap M1 Stage 1 historical checkpoint — 2026-11-19
 

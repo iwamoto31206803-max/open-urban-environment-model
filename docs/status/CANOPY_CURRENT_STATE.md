@@ -5,6 +5,15 @@ recorded execution, saved-array QA and repeat comparison.
 This [informational entry point](../OUEM_Documentation_Governance_v0.1.md)
 does not change formal data contracts, scientific validation or acceptance.
 
+## 2026-11-30 addendum: M4 Stage 1 integration
+
+Main `fe59db600ef30fbbe4ee6f107b9c36ddb876e730` records the first bounded
+Kunitachi integration of the common Meta canopy route with terrain and
+buildings. The [Candidate A closeout](../experiments/real_komae_source_h/M4_KUNITACHI_CANDIDATE_A_INTEGRATION.md#m4-stage-1-限定技術終了記録)
+owns the saved Current/No-Canopy and TREE placement evidence. Overall M1 and
+the formal Canopy Standard remain open. Stage 2 evaluation of the saved model
+is a proposal in the [Integrated Roadmap](../planning/OUEM_Integrated_Roadmap_v0.2.md#m4--都市モデル環境解析の広域化).
+
 ## Roadmap M1 Stage 2: bounded Kunitachi transfer
 
 The fixed 64 m terrain-only Kunitachi pilot attained the Stage 2 technical

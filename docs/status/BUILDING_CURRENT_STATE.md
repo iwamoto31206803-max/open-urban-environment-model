@@ -1,12 +1,21 @@
 # Building Current State
 
-Current documentation review: **2026-11-06**, main
+Baseline documentation review: **2026-11-06**, main
 `529d842dfc2af82843bdcd4bfa888e79dbff6328` (through PR #160 merged).
 This is a documentation/code/evidence review, not a new real-data execution.
 The original B1 technical results remain the dated PR #121 evidence, not a
 new execution or acceptance decision.
 This [informational entry point](../OUEM_Documentation_Governance_v0.1.md)
 reflects code and existing execution records, not a new run or acceptance decision.
+
+### 2026-11-30 addendum — Kunitachi Candidate A
+
+Main `fe59db600ef30fbbe4ee6f107b9c36ddb876e730` contains the individual-GML
+Mixed-LoD chain and the bounded numerical footprint repair. The [M4 Stage 1 closeout](../experiments/real_komae_source_h/M4_KUNITACHI_CANDIDATE_A_INTEGRATION.md#m4-stage-1-限定技術終了記録)
+records the target and supported context buildings with owned cells, context
+exclusions and GIS outputs. Standard geometry and the formal Adapter's
+whitelist retain their prior scope. Environmental evaluation of Candidate A is
+proposed for Stage 2.
 
 ### 2026-11-10 addendum — VoxCityGML / PoC-P1 (PR #170–175)
 
@@ -81,7 +90,7 @@ sun at 45°. Distributed roofs change shadow area by F/S/M/C = 0/−74/−45/−
 versus explicit max-roof representatives; this is sensitivity, not actual shadow
 accuracy or a change to formal representative-height/Terrain contracts.
 
-## Current milestone: B1 technical E2E closeout
+## Historical milestone: B1 technical E2E closeout
 
 A small-area Komae path reaches Building + Terrain + estimated Canopy voxels,
 configured A/B reuse, paired direct solar and QGIS projects. The
