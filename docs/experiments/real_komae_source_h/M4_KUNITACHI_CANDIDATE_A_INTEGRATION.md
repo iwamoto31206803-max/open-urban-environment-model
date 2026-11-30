@@ -37,3 +37,50 @@ Windowsの既存OUEM venv（Python 3.11.9）、main基点 `d3d4e9a4cd6995b3b85d2
 直接GMLのBridgeは既存の引数のうち `--zip` を `--gml` に替え、同一配布のローカル `--codelist-receipt` を渡す。Native／Standard／Consumerは既存の検証入口を使う。Envelopeは `config/study_areas/kunitachi_m4_candidate_a.yaml` と `config/canopy_evidence/kunitachi_m4_candidate_a.json` を使用し、HAG出典snapshotはGit上のLFのバイト列を使う。統合試行の入口は `python -m ouem.kunitachi_candidate_a --help`。対象manifest、Consumer receiptとSHA、Envelope manifestとSHA、artifact root、新規出力先を渡す。
 
 Building Native公開からConsumerまで約22.1秒。ローカルではMixed-LoD既存回帰109件PASS。最終のConsumer・実モデル接続・日射アダプタ・Envelope関連88件PASS（Rasterioの既存警告103件、前記セットとの重複あり）。全体回帰はPRのWindows・Ubuntu CIで確認する。
+
+## Issue #228 — 数値補修と実統合の完了
+
+上記の停止後、オーナーが限定実験での補修を承認した。保存済みBuilding Consumer、09LD1112とHeight Envelopeを既存ランナーでSHA照合し、一度の実統合を新規出力先で完了した。入力範囲・格子・元のStandard形状・ID・LoD・Hを保持した。[オーナー判断](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/228)
+
+### 数値補修とエンジンセル
+
+候補Aの経路で、投影元のポリゴンを検証し、EPSG:4326変換直後に妥当性を確認した。有効な足跡はバイト単位でそのまま使用。無効なものには既存PR #42の `make_valid` を使用し、面を全て保持した。GeometryCollectionに含まれる点・線の除外は、元境界からの距離と線長が数値予算内にあり、逆変換した面・境界も予算内にある場合に限った。距離予算はMixed-LoD Consumerの座標比較と同じ `1e-7 m`（1 mセルの1,000万分の1）。面積差・対称差の予算は両境界の長さの和に距離予算を掛けた値。正式Adapterの既存呼出しはGeometryCollectionを引き続き拒否する。
+
+| source_id末尾 | 区分 | 逆変換した境界Hausdorff距離 | 対称差 | 除外した数値残差 | 実行時セル照合 |
+| --- | --- | ---: | ---: | --- | --- |
+| `0cc6be38f7e6` | 対象 | 2.41 nm | 1.49×10⁻⁸ m² | LineString 2本、計5.06 nm | 195検査、71占有、変更0 |
+| `54e2cf28db90` | 対象 | 2.75 nm | 0 m²（計算値） | なし | 418検査、167占有、変更0 |
+| `af93925af069` | 周辺 | 1.42 nm | 7.03×10⁻⁹ m² | LineString 2本、計18.41 nm | 全足跡支持の条件で対象外 |
+| `76be742044bdc` | 周辺 | 2.68 nm | 0 m²（計算値） | なし | 全足跡支持の条件で対象外 |
+
+準備診断では4棟の周辺計1,010件の建物・セルの組み合わせで判定差0。実行時は使用した2棟の613件を比較し、EPSG:6677の有効な元足跡を基準に、逆変換した補修形状とEPSG:4326エンジン形状で既存の面積率 `>0.30` 判定が一致した。最小の判定余裕は0.001625（0.163ポイント）。実行時の全所有IDとセグメントの既存QAも合格した。
+
+### 実モデルと可視化
+
+| 指標 | 処理域全体 | 対象AOI内 |
+| --- | ---: | ---: |
+| 実XY中心 | 84,645 | 65,536 |
+| 建物占有列 | 34,003 | 28,355 |
+| BUILDINGボクセル | 634,000 | 531,847 |
+| TREE占有列 | 5,401 | 4,689 |
+| TREEボクセル | 18,686 | 17,208 |
+| SURFACEボクセル | 84,645 | 65,536 |
+| GROUNDボクセル | 108,243 | 81,531 |
+| AIRボクセル | 3,132,741 | 2,384,070 |
+
+- 179対象棟すべてと周辺12棟に所有セルがある。周辺34棟は全足跡支持の条件で除外し、個別IDはmanifestの `context_excluded_without_full_support` に保存。建物の代表上端Hと整数化後の差は最大1.871 m。実中心で取得したDEMの範囲は73.519–79.076 m、建物別地盤処理の差は−0.723～+0.918 m。
+- D0は73.51899719238281 m、保存形状は `285×297×47`。全84,645中心でモデル上の樹冠有無を判定し、未知0。樹冠候補6,095列のうち実効地盤下で9列を除外し、建物優先で1,171 TREE候補ボクセルを除外。Tree→AIRの全配列はNo-Canopyと一致した。TREE上端の離散化差は+0.310～+1.792 m。APIの49層割当のうち保存域外の2層はAIRのみ。
+- QGISでは `scene_points.gpkg` の `surface`、`building`、`tree` を読み込み、プロジェクトCRSをEPSG:6677とする。3Dビューで各レイヤーの3Dポイントシンボルを有効にし、標高は絶対配置でPointZを用いる。`h_m` は `D0+k+0.5` のボクセル中心H。GeoPackageのXYZ・属性は再読込一致。`scene_preview.png` は列ごとの上端表示。別保存の `data/work/m4-candidate-a-228-view/integrated_3d.png` は建物・TREEの外側ボクセルと間引いた地表を表示する。いずれも保存配列のレンダリング。
+
+成果は `data/work/m4-candidate-a-228/` に保存した。基点 `b660bdea71cd60ddbc7b5818fb92a689c409a088`、既存Windows OUEM venv、Python 3.11.9、VoxCity 1.7.0固定CPU。実行約49.2秒（GIS出力・再読込を含む）。ピークメモリは取得できなかった。関連pytestは18件PASS、Rasterioの既存警告11件。Windows／Ubuntuの全回帰はPRの既存CIを使用。
+
+| 出力 | SHA-256 |
+| --- | --- |
+| `manifest.json` | `a1d323e664f342c780725f4d45230def33f8f7c9970ad34050638eda39a6a0fa` |
+| `model.npz` | `ddb95a1ee58e988e5ea58c73b84faf3655abc1999eee1335477ef5a6736c2df3` |
+| `building_segments.json` | `380fb8725b00f42c088c6ddf29de4e465e493a07d3509eb1577f2d761414eabf` |
+| `scene_points.gpkg` | `ab86696da429c2765502e37185bffc6bab7e318389a518c9c1a74643e899d2b4` |
+| `scene_preview.png` | `cf46ffb9b0502b1a6a0763f447dbbe6aec82a051aa93b186954cb3ef24474efb` |
+| 別保存 `integrated_3d.png` | `72db988e7e9a4bce1ebf7b74295dc77b240a1dd3773108089da10fc193cc8408` |
+
+候補Aの有限領域について、実Building・Terrain・推定Canopyを一つの3Dボクセルモデルへ接続し、GISへの出力を確認するM4 Stage 1限定技術実証の完了を提案する。未保存メッシュからの越境、周辺34棟の全形状地盤支持、環境解析に必要な周辺領域、鉛直整合と現地精度は未検証。統合の `terrain_integration_ready=false`、`scientific_validation=NOT_VERIFIED`、`formal_acceptance=NOT_VERIFIED` を維持する。
