@@ -11,6 +11,7 @@ import numpy as np
 from pyproj import Transformer, Geod
 import rasterio
 from affine import Affine
+from shapely import transform
 from shapely.geometry import Polygon, box
 
 from ouem.e2e_config import ROI, DOMAIN, Extent, configured_arguments
@@ -19,7 +20,7 @@ from ouem.consumers._source_h_geometry import read_standard
 from ouem.standardize.building import deterministic_ouem_id
 from ouem.standardize.building.source_h_geometry import as_shape, points
 from ouem.native.building.source_h_geometry import require
-from ouem.adapters.voxcity import build_normalized_footprint, numeric_id_mapping, derive_attributes
+from ouem.adapters.voxcity import _repair_post_crs, build_normalized_footprint, numeric_id_mapping, derive_attributes
 from ouem.komae_integration import environment, voxcity_provenance
 from ouem.real_komae_source_h import digest, distribution, write
 
@@ -198,6 +199,49 @@ def build_terrain_only_base(terrain, domain):
     return base, arrays, segments, d0, NUMBA_AVAILABLE, qa
 
 
+_BUILDING_CELL_FRACTION = .3  # Pinned VoxCity precise path, strict greater-than.
+
+
+def audit_repaired_cells(projected, selected, diagnostics, geom, shape):
+    """Check only repaired features against the valid projected footprints."""
+    from voxcity.geoprocessor.raster.core import create_cell_polygon
+
+    to_metres = Transformer.from_crs(4326, 6677, always_xy=True).transform
+    def project(xy):
+        return np.column_stack(to_metres(*xy.T))
+    origin = np.asarray(geom['origin'])
+    axes = np.column_stack((geom['adj_mesh'][0]*np.asarray(geom['u_vec']),
+                            geom['adj_mesh'][1]*np.asarray(geom['v_vec'])))
+    source = projected.set_index('ouem_id').geometry
+    for row in selected.itertuples():
+        if row.ouem_id not in diagnostics:
+            continue
+        reference = source[row.ouem_id]
+        repaired = transform(row.geometry, project)
+        xmin, ymin, xmax, ymax = row.geometry.bounds
+        uv = np.linalg.solve(axes, (np.array([(xmin,ymin), (xmax,ymin), (xmin,ymax), (xmax,ymax)])-origin).T)
+        # A cell margin also covers the inverse-roundtrip numerical budget.
+        lo = np.maximum(0, np.floor(uv.min(axis=1)).astype(int)-1)
+        hi = np.minimum(shape, np.ceil(uv.max(axis=1)).astype(int)+1)
+        checked = occupied = 0
+        margin = float('inf')
+        for i in range(lo[0], hi[0]):
+            for j in range(lo[1], hi[1]):
+                geo = create_cell_polygon(geom['origin'], i, j, geom['adj_mesh'], geom['u_vec'], geom['v_vec'])
+                cell = transform(geo, project)
+                ratios = (reference.intersection(cell).area/cell.area, repaired.intersection(cell).area/cell.area,
+                          row.geometry.intersection(geo).area/geo.area)
+                claims = [r > _BUILDING_CELL_FRACTION for r in ratios]
+                require(claims[0] == claims[1] == claims[2], row.source_id,
+                        f'projected reference and engine footprint differ at cell {(i, j)}: {ratios}')
+                checked += 1
+                occupied += claims[0]
+                margin = min(margin, *(abs(r-_BUILDING_CELL_FRACTION) for r in ratios))
+        require(checked and occupied, row.source_id, 'no repaired building cell support')
+        diagnostics[row.ouem_id]['engine_cells'] = dict(checked=checked, claims=occupied, changed=0,
+            minimum_fraction_margin=float(margin))
+
+
 def execute_model(features, terrain, *, rectangle=None, extent=None, processing_bounds=None,
                   target_source_ids=None):
     from voxcity.geoprocessor.raster.core import process_grid, create_cell_polygon
@@ -209,6 +253,11 @@ def execute_model(features, terrain, *, rectangle=None, extent=None, processing_
     require(int(roi_mask.sum()) > 0, 'ROI', 'empty evaluation ROI')
     projected, inventory = prepare_buildings(features, domain)
     geographic_frame = projected.to_crs(4326)
+    repairs = {}
+    if target_source_ids is not None:
+        references = {row.ouem_id: (row.geometry, {}) for row in projected.itertuples()}
+        geographic_frame, repairs = _repair_post_crs(geographic_frame, references, experimental_numerical=True)
+        require(geographic_frame.is_valid.all(), 'footprint', 'invalid geographic footprint before spatial predicates')
     origin = np.asarray(geom['origin'])
     u = geom['adj_mesh'][0]*np.asarray(geom['u_vec'])
     v = geom['adj_mesh'][1]*np.asarray(geom['v_vec'])
@@ -229,6 +278,7 @@ def execute_model(features, terrain, *, rectangle=None, extent=None, processing_
     selected = geographic_frame.loc[included].copy()
     require(len(selected) > 0, 'buildings', 'no building intersects actual engine domain')
     require(selected.is_valid.all(), 'footprint', 'invalid selected geographic footprint; no implicit repair')
+    audit_repaired_cells(projected, selected, repairs, geom, dem.shape)
     # Full footprints remain uncut, including crossing objects.
     frame, heights, segments, ids, attrs, iterations = raster_buildings(selected, rectangle, dem, inventory)
     conditioned, d0_effective = effective_ground(ids, dem)
@@ -264,7 +314,8 @@ def execute_model(features, terrain, *, rectangle=None, extent=None, processing_
     source_top_errors = []
     for i, j in np.argwhere(ids > 0):
         cell = create_cell_polygon(geom['origin'], int(i), int(j), geom['adj_mesh'], geom['u_vec'], geom['v_vec'])
-        contributors = [r for r in frame.itertuples() if r.geometry.intersection(cell).area/cell.area > .3]
+        contributors = [r for r in frame.itertuples()
+                        if r.geometry.intersection(cell).area/cell.area > _BUILDING_CELL_FRACTION]
         require(sorted(float(r.height) for r in contributors) == sorted(float(s[1]) for s in segments[i, j]),
                 'cell.contributors', 'source footprints and engine segments differ')
         require(all(segments[i, j][k][0] == 0 for k in range(len(segments[i, j]))), 'segments', 'nonzero base')
@@ -314,7 +365,8 @@ def execute_model(features, terrain, *, rectangle=None, extent=None, processing_
                                  'Context buffer is a chosen geometry domain, not demonstrated sufficient for future solar conditions.',
                                  'No canopy, solar, land-cover observations, visual/formal acceptance or eligibility approval.'])
     if target_source_ids is not None:
-        metadata.update(target_source_ids=sorted(target_source_ids), context_excluded_without_full_support=context_exclusions)
+        metadata.update(target_source_ids=sorted(target_source_ids), context_excluded_without_full_support=context_exclusions,
+                        experimental_post_crs_repairs=repairs)
     arrays = dict(voxels=voxels, building_ids=ids, building_heights=heights, terrain_H=dem,
                   effective_dem=effective, effective_ground_H=conditioned, ground_indices=ground_indices,
                   centre_lon=geom['lons'], centre_lat=geom['lats'], centre_x=x, centre_y=y, roi_mask=roi_mask)

@@ -82,6 +82,36 @@ def test_geometry_collection_and_nonpolygonal_candidate_are_rejected(monkeypatch
     assert not transformed.geometry.iloc[0].is_valid
 
 
+@pytest.mark.parametrize('case', ['small', 'material_line', 'material_area', 'line_only'])
+def test_experimental_numerical_collection_preserves_reference(monkeypatch, case):
+    from shapely.geometry import LineString, box
+    from pyproj import Transformer
+
+    geographic, footprints = _projected(_source())
+    # Substitute an independently defined square as the valid reference/candidate
+    # for the invalid input. EPSG round-trip and residual distance remain real.
+    ref = box(-50000., -30000., -49990., -29990.)
+    footprints['oub-000'] = (ref, {})
+    to_geo = Transformer.from_crs(6677, 4326, always_xy=True).transform
+    def geographic_geometry(geometry):
+        return shapely.transform(geometry, lambda xy: np.column_stack(to_geo(*xy.T)))
+    repaired = ref if case != 'material_area' else box(-50000., -30000., -49991., -29990.)
+    extent = 2e-8 if case == 'small' else 1. if case == 'material_line' else 2e-8
+    line = LineString([(-50000., -30000.), (-50000., -30000.-extent)])
+    candidate = line if case == 'line_only' else GeometryCollection([repaired, line])
+    monkeypatch.setattr(shapely, 'make_valid', lambda _: geographic_geometry(candidate))
+    if case != 'small':
+        with pytest.raises(adapter.VoxCityAdapterError, match='budget|unsupported'):
+            adapter._repair_post_crs(geographic, footprints, experimental_numerical=True)
+        return
+    result, diagnostics = adapter._repair_post_crs(geographic, footprints, experimental_numerical=True)
+    assert result.geometry.iloc[0].equals_exact(geographic_geometry(ref), tolerance=0.)
+    assert result.geometry.iloc[1].wkb == geographic.geometry.iloc[1].wkb
+    details = diagnostics['oub-000']['numerical_repair']
+    assert len(details['discarded']) == 1 and details['discarded'][0]['type'] == 'LineString'
+    assert 0 < details['discarded'][0]['length_m'] < details['distance_budget_m']
+
+
 def _fake_voxcity(monkeypatch):
     parent = ModuleType('voxcity')
     parent.__path__ = []

@@ -243,7 +243,50 @@ def _geometry_counts(geometry: Any) -> dict[str, int]:
     return {"polygons": 0, "rings": 0, "vertices": 0}
 
 
-def _repair_post_crs(buildings: Any, footprints: dict[str, tuple[Any, dict[str, Any]]]) -> tuple[Any, dict[str, dict[str, Any]]]:
+# Metre-scale coordinate comparison budget used by the Mixed-LoD Consumer.
+# This bounds numerical round trips only (one ten-millionth of a 1 m cell).
+_FOOTPRINT_ROUNDTRIP_M = 1e-7
+
+
+def _numerical_polygon(candidate, reference):
+    """Keep all area parts and audit any discarded point/line residuals."""
+    import geopandas as gpd
+    from shapely.geometry import MultiPolygon
+
+    polygons, residuals = [], []
+
+    def collect(part):
+        if part.geom_type in {"MultiPolygon", "MultiLineString", "MultiPoint", "GeometryCollection"}:
+            for child in part.geoms:
+                collect(child)
+        elif part.geom_type == "Polygon" and not part.is_empty:
+            polygons.append(part)
+        elif part.geom_type in {"LineString", "Point"} and not part.is_empty:
+            residuals.append(part)
+        else:
+            raise VoxCityAdapterError(f"unsupported numerical repair component: {part.geom_type}")
+
+    collect(candidate)
+    if not polygons:
+        raise VoxCityAdapterError("numerical repair has no polygonal area")
+    tolerance = _FOOTPRINT_ROUNDTRIP_M
+    projected = gpd.GeoSeries(residuals, crs=4326).to_crs(6677)
+    evidence = []
+    for part in projected:
+        gap = part.distance(reference.boundary)
+        # The closest point plus the full length bounds the distance of every
+        # point of a connected residual to the original boundary.
+        if not part.is_valid or not math.isfinite(gap + part.length) or gap + part.length > tolerance:
+            raise VoxCityAdapterError("non-area repair component exceeds numerical boundary budget")
+        evidence.append(dict(type=part.geom_type, length_m=part.length, boundary_gap_m=gap,
+                             bounds_m=list(part.bounds)))
+    if sum(part["length_m"] for part in evidence) > tolerance:
+        raise VoxCityAdapterError("total residual length exceeds numerical budget")
+    return (polygons[0] if len(polygons) == 1 else MultiPolygon(polygons)), evidence
+
+
+def _repair_post_crs(buildings: Any, footprints: dict[str, tuple[Any, dict[str, Any]]], *,
+                     experimental_numerical=False) -> tuple[Any, dict[str, dict[str, Any]]]:
     """Apply PR #42 Candidate A only to invalid EPSG:4326 footprints."""
     import geopandas as gpd
     import numpy as np
@@ -258,6 +301,13 @@ def _repair_post_crs(buildings: Any, footprints: dict[str, tuple[Any, dict[str, 
     geometry, diagnostics = [], {}
     for row in buildings.itertuples():
         before = row.geometry
+        reference = footprints[row.ouem_id][0]
+        discarded = []
+        if experimental_numerical and (reference.geom_type not in {"Polygon", "MultiPolygon"}
+                or reference.is_empty or not reference.is_valid or reference.has_z
+                or not math.isfinite(reference.area) or reference.area <= 0
+                or not np.isfinite(get_coordinates(reference)).all()):
+            raise VoxCityAdapterError(f"building {row.ouem_id} invalid projected reference footprint")
         if before.is_valid:
             candidate = before  # WKB and coordinates must be identical.
         else:
@@ -269,6 +319,8 @@ def _repair_post_crs(buildings: Any, footprints: dict[str, tuple[Any, dict[str, 
                     f"building {row.ouem_id} post-CRS baseline differs after GeoPandas serialization"
                 )
             candidate = make_valid(before)  # PR #42 Candidate A, default Shapely method.
+            if experimental_numerical and candidate.geom_type == "GeometryCollection":
+                candidate, discarded = _numerical_polygon(candidate, reference)
         if (candidate.geom_type not in {"Polygon", "MultiPolygon"} or candidate.is_empty
                 or not candidate.is_valid or candidate.has_z
                 or not math.isfinite(candidate.area) or candidate.area <= 0
@@ -281,7 +333,6 @@ def _repair_post_crs(buildings: Any, footprints: dict[str, tuple[Any, dict[str, 
         geometry.append(candidate)
         if before.is_valid:
             continue
-        reference = footprints[row.ouem_id][0]  # valid EPSG:6677 normalized footprint
         before_m, after_m = gpd.GeoSeries([before, candidate], crs=4326).to_crs(6677)
         if (not reference.is_valid or reference.is_empty or not after_m.is_valid
                 or not np.isfinite(get_coordinates(after_m)).all()
@@ -323,6 +374,16 @@ def _repair_post_crs(buildings: Any, footprints: dict[str, tuple[Any, dict[str, 
                         "shape differences use the valid source footprint. No acceptance tolerance is inferred.",
             },
         }
+        if experimental_numerical:
+            tolerance = _FOOTPRINT_ROUNDTRIP_M
+            boundary_delta = reference.boundary.hausdorff_distance(after_m.boundary)
+            area_budget = (reference.length + after_m.length) * tolerance
+            if (not math.isfinite(boundary_delta) or boundary_delta > tolerance or hausdorff > tolerance
+                    or symmetric_difference > area_budget or abs(after_m.area - reference.area) > area_budget):
+                raise VoxCityAdapterError(f"building {row.ouem_id} repair exceeds projected numerical shape budget")
+            diagnostics[row.ouem_id]["numerical_repair"] = dict(
+                distance_budget_m=tolerance, area_budget_m2=area_budget,
+                boundary_hausdorff_m=boundary_delta, discarded=discarded)
     if not diagnostics:
         return buildings, diagnostics
     repaired = buildings.set_geometry(gpd.GeoSeries(
