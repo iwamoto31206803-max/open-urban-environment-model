@@ -19,8 +19,9 @@ The [Kunitachi Candidate A closeout](docs/experiments/real_komae_source_h/M4_KUN
 records the approved M4 Stage 1 technical result for the integrated Building,
 Terrain and Canopy model. The [Kunitachi Candidate C record](docs/experiments/real_komae_source_h/M4_KUNITACHI_CANDIDATE_C_PREPARATION.md)
 records the approved Stage 3 finite-domain CPU evaluation and GIS result. The
-[Stage 4 source review](docs/planning/OUEM_Kunitachi_Data_Source_Preflight_v0.1.md#10-stage-4-自治体横断の取得準備)
-lists the planned 2 km cross-municipality inputs and acquisition decisions.
+[Stage 4 pause and restart checkpoint](docs/status/M4_STAGE4_PAUSE_RESTART_20261201.md)
+records the prepared 2 km inputs, the building–terrain integration blocker,
+the saved evidence and the conditions for resuming the demonstration.
 
 ## Roadmap M1 Stage 1 historical checkpoint — 2026-11-19
 
