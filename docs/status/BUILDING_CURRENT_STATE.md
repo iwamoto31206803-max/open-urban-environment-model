@@ -8,14 +8,23 @@ new execution or acceptance decision.
 This [informational entry point](../OUEM_Documentation_Governance_v0.1.md)
 reflects code and existing execution records, not a new run or acceptance decision.
 
+### 2026-12-01 status — M4 Stage 4 pause
+
+At main `9da6a7bd4bf79d3e9e79fc1fb0ba0725496c5894`, Candidate A and
+Candidate C have bounded completed integration and CPU evaluations.
+Stage 4 has prepared inputs, a saved initial owner grid and a building–terrain
+height diagnostic. Its 2 km integration is blocked and the demonstration is
+paused. See the [pause and restart checkpoint](M4_STAGE4_PAUSE_RESTART_20261201.md)
+for the evidence and conditions for resuming.
+
 ### 2026-11-30 addendum — Kunitachi Candidate A
 
 Main `fe59db600ef30fbbe4ee6f107b9c36ddb876e730` contains the individual-GML
 Mixed-LoD chain and the bounded numerical footprint repair. The [M4 Stage 1 closeout](../experiments/real_komae_source_h/M4_KUNITACHI_CANDIDATE_A_INTEGRATION.md#m4-stage-1-限定技術終了記録)
 records the target and supported context buildings with owned cells, context
 exclusions and GIS outputs. Standard geometry and the formal Adapter's
-whitelist retain their prior scope. Environmental evaluation of Candidate A is
-proposed for Stage 2.
+whitelist retain their prior scope. The later [Stage 2 record](../experiments/real_komae_source_h/M4_KUNITACHI_CANDIDATE_A_INTEGRATION.md#m4-stage-2--保存候補aの有限領域cpu評価)
+records the saved scene's CPU evaluation.
 
 ### 2026-11-10 addendum — VoxCityGML / PoC-P1 (PR #170–175)
 
