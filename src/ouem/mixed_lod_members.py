@@ -6,13 +6,43 @@ from pyproj import Transformer
 from shapely.geometry import box
 
 from ouem.consumers._source_h_geometry import decode
-from ouem.consumers.mixed_lod import SCHEMA, PROFILE
+from ouem.consumers import _mixed_lod_raw as city
+from ouem.consumers.mixed_lod import SCHEMA, PROFILE, face_keys
 from ouem.mixed_lod_selector import _intersects
-from ouem.native.building.source_h_geometry import open_readonly, require
+from ouem.native.building.source_h_geometry import inspect_geopackage, open_readonly, polygons, require
 from ouem.standardize.building import deterministic_ouem_id
+from ouem.standardize.building.mixed_lod import SETTINGS, map_xy
 
 
-def load_members(watch, receipts, domain, target):
+def context_from_converter(watch, key, receipt, new_ids):
+    """Project newly included LoD1 context from the already verified whole-member pass."""
+    refs = receipt["artifacts"]
+    member_ref = receipt["raw_source"]["members"][0]
+    files = {role: watch.capture(f"{key}_{role}", refs[role]["path"], refs[role]["sha256"], refs[role]["size_bytes"])
+             for role in ("raw_gml", "lod1_gpkg")}
+    raw = city.read_member(files["raw_gml"].read_bytes(), member_ref["member"], member_ref)
+    snapshot = inspect_geopackage(files["lod1_gpkg"], "bldg:Building")
+    with open_readonly(files["lod1_gpkg"]) as db:
+        heights = dict(db.execute('SELECT id,measuredHeight FROM "bldg:Building"'))
+    projector = Transformer.from_crs(6668, 6677, **SETTINGS)
+    rebound = {}
+    for sid in sorted(new_ids):
+        lods, _, declared = raw[sid]
+        tree = snapshot.features[sid]
+        require(set(lods) == {1} and face_keys(lods[1]) == face_keys(polygons(tree)), sid,
+                "added context does not reconcile with the validated LoD1 Converter pass")
+        height = heights[sid]
+        expected = None
+        if declared:
+            require(len(declared) == 1 and declared[0][1:] == ("m", 0), sid, "unsupported measuredHeight")
+            expected = float(declared[0][0])
+        require(height == expected, sid, "added context measuredHeight differs from Raw")
+        rebound[sid] = (map_xy(tree, lambda x, y: projector.transform(x, y, errcheck=True)), 1,
+                        None if height == -9999 else height)
+    return rebound
+
+
+def load_members(watch, receipts, domain, target, *, extend_context=False):
     """Rebind membership using full verified Raw faces, preserving original receipts."""
     require(receipts and box(*domain).covers(box(*target)), "members", "invalid domain, target or member list")
     project = Transformer.from_crs(6668, 6677, always_xy=True)
@@ -57,8 +87,12 @@ def load_members(watch, receipts, domain, target):
                     if _intersects(row["faces"], box(*target), project.transform):
                         member_targets.add(sid)
         recorded = receipt["validation"]["matched_ids"]
-        require(len(recorded) == len(final_ids) and set(recorded) == final_ids.keys(), key,
-                "final-domain IDs differ from verified member; regenerate only this member")
+        old_ids = set(recorded)
+        added = final_ids.keys()-old_ids
+        require(len(recorded) == len(old_ids) and old_ids <= final_ids.keys()
+                and (not added or (extend_context and not added & member_targets
+                     and all(final_ids[sid] == 1 for sid in added))), key,
+                "final-domain IDs differ outside the allowed LoD1 context extension")
         selected = {}
         with open_readonly(artifacts["standard_gpkg"]) as db:
             query = "SELECT source_id,ouem_id,source_member,source_release,geometry,source_lod,measured_height FROM building"
@@ -68,11 +102,15 @@ def load_members(watch, receipts, domain, target):
                         key, "verified Building IDs, release, member or LoD differ")
                 selected[sid] = (decode(blob), lod, measured)
                 identities[sid] = dict(ouem_id=oid, member=member, lod=lod)
-        require(selected.keys() == final_ids.keys(), key, "incomplete verified member")
+        require(selected.keys() == old_ids, key, "incomplete verified member")
+        if added:
+            selected.update(context_from_converter(watch, key, receipt, added))
+            identities.update({sid: dict(ouem_id=deterministic_ouem_id(sid), member=member, lod=1) for sid in added})
         features.update(selected)
         targets.update(member_targets)
         members.append(dict(member=member, release=raw["release"], receipt_sha256=sha,
             original_bounds=receipt["aoi"]["bounds"], final_bounds=list(domain), selected=len(selected),
-            targets=len(member_targets), binding="exact verified selected membership"))
+            targets=len(member_targets), added_context=sorted(added),
+            binding="verified existing selection and whole-member LoD1 context" if added else "exact verified selected membership"))
     require(len({r["ouem_id"] for r in identities.values()}) == len(identities), "members", "duplicate OUEM ID")
     return features, targets, identities, members

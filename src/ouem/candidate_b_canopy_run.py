@@ -24,6 +24,37 @@ STEP2A_SHA = "c968c8a754e2a9bc0eeb2fa4a4b24a165021c1a518f6d99e76643ad8a8af81af"
 DERIVED_PROFILE = "ouem-candidate-b-actual-centres-derived-envelope/v0.1"
 
 
+def checked_intervals(cell):
+    require(type(cell) is list, "segments.cell", "list of intervals required")
+    pairs = []
+    for pair in cell:
+        require(type(pair) is list and len(pair) == 2
+                and all(type(v) in (int, float) and np.isfinite(v) for v in pair),
+                "segments.interval", "two finite JSON numbers required; no bool/string")
+        low, high = pair
+        require(0 <= low < high, "segments.order", "nonnegative ordered interval required")
+        pairs.append([float(low), float(high)])
+    return pairs
+
+
+def restore_sparse_segments(cells, ids):
+    require(ids.ndim == 2 and ids.dtype.kind in "iu" and (ids >= 0).all(),
+            "segments.grid", "nonnegative integer owner grid required")
+    result = np.empty(ids.shape, dtype=object)
+    empty = np.empty((), dtype=object)
+    empty[()] = []  # Engine reads cells and builds its own normalized lists.
+    result[...] = empty
+    for row in cells:
+        i, j = row["i"], row["j"]
+        require(type(i) is type(j) is int and 0 <= i < ids.shape[0] and 0 <= j < ids.shape[1]
+                and ids[i, j] == row["owner_id"] > 0 and not result[i, j], "segments", "invalid or duplicate owner cell")
+        pairs = checked_intervals(row["segments"])
+        require(pairs, "segments", "owned cell requires an interval")
+        result[i, j] = pairs
+    require(np.count_nonzero(ids) == len(cells), "segments", "owner coverage differs")
+    return result
+
+
 def restore_segments(value, shape, ids):
     """Strict saved JSON restoration, without estimating any building geometry."""
     require(len(shape) == 2 and ids.shape == shape and ids.dtype.kind in "iu" and (ids >= 0).all(),
@@ -33,15 +64,7 @@ def restore_segments(value, shape, ids):
     for i, row in enumerate(value):
         require(type(row) is list and len(row) == shape[1], "segments.shape", "column count differs")
         for j, cell in enumerate(row):
-            require(type(cell) is list, "segments.cell", "list of intervals required")
-            pairs = []
-            for pair in cell:
-                require(type(pair) is list and len(pair) == 2
-                        and all(type(v) in (int, float) and np.isfinite(v) for v in pair),
-                        "segments.interval", "two finite JSON numbers required; no bool/string")
-                low, high = pair
-                require(0 <= low < high, "segments.order", "nonnegative ordered interval required")
-                pairs.append([float(low), float(high)])
+            pairs = checked_intervals(cell)
             require(bool(pairs) == bool(ids[i, j]), "segments.support", "saved owner/interval support differs")
             result[i, j] = pairs
     return result

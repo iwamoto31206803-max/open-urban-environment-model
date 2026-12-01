@@ -21,7 +21,8 @@ from ouem.standardize.building import deterministic_ouem_id
 from ouem.standardize.building.source_h_geometry import as_shape, points
 from ouem.native.building.source_h_geometry import require
 from ouem.adapters.voxcity import (
-    _repair_post_crs, build_normalized_footprint, numeric_id_mapping, derive_attributes, projected_area_for_comparison,
+    VoxCityAdapterError, _repair_post_crs, build_normalized_footprint, numeric_id_mapping,
+    derive_attributes, projected_area_for_comparison,
 )
 from ouem.komae_integration import environment, voxcity_provenance
 from ouem.real_komae_source_h import digest, distribution, write
@@ -51,12 +52,24 @@ def sample_dem(path, lons, lats):
     return dem, x, y
 
 
+def owner_positions(ids):
+    """Group occupied flat indices, retaining row-major order within each owner."""
+    flat = ids.ravel()
+    occupied = np.flatnonzero(flat > 0)
+    ordered = occupied[np.argsort(flat[occupied], kind='stable')]
+    owners = flat[ordered]
+    starts = np.r_[0, np.flatnonzero(owners[1:] != owners[:-1]) + 1, len(owners)]
+    for start, stop in zip(starts[:-1], starts[1:], strict=True):
+        if start != stop:
+            yield int(owners[start]), ordered[start:stop]
+
+
 def effective_ground(ids, dem):
     """Independent absolute form of pinned process_grid; never alters source DEM."""
-    conditioned = dem.copy()
-    for identifier in np.unique(ids[ids > 0]):
-        mask = ids == identifier
-        conditioned[mask] = np.mean(dem[mask], dtype=np.float64)
+    conditioned = dem.copy(order='C')
+    source, output = dem.ravel(), conditioned.ravel()
+    for _, indices in owner_positions(ids):
+        output[indices] = np.mean(source[indices], dtype=np.float64)
     return conditioned, float(conditioned.min())
 
 
@@ -131,6 +144,8 @@ def prepare_buildings(features, domain=DOMAIN):
 def raster_buildings(frame, rectangle, dem, inventory):
     from voxcity.geoprocessor.raster import create_building_height_grid_from_gdf_polygon as raster
     lookup = {r['id']: r for r in inventory}
+    footprint = {r.source_id:r.geometry.wkb for r in frame.itertuples()}
+    raw_dem = dem.ravel()
     previous = None
     # Ownership depends on relative-height order in overlapping cells. Re-evaluate
     # until the actual ID grid used for per-building ground assignment is stable.
@@ -142,14 +157,21 @@ def raster_buildings(frame, rectangle, dem, inventory):
                     r.source_id == lookup[int(r.id)]['source_id'] for r in filtered.itertuples()),
                 'engine.ids', 'engine overlap processing remapped a source ID')
         require(set(map(int, filtered.id)) == set(map(int, frame.id)), 'engine.ids', 'filtered building lost')
-        require(all(r.geometry.wkb == frame.loc[frame.source_id == r.source_id].geometry.iloc[0].wkb
+        require(all(r.geometry.wkb == footprint[r.source_id]
                     for r in filtered.itertuples()), 'engine.geometry', 'engine changed full footprint')
         ids = ids.astype(np.int64)
-        require(set(np.unique(ids[ids > 0])) == set(map(int, frame.id)), 'engine.ids', 'building assigned no engine cell')
+        owned, expected = set(np.unique(ids[ids > 0])), set(map(int, frame.id))
+        missing = expected-owned
+        require(owned == expected, 'engine.ids',
+                f'building assigned no engine cell: {len(missing)}; '
+                + ', '.join(lookup[n]['source_id'] for n in sorted(missing)[:20]))
         attrs = {}
-        for identifier in frame.id:
-            r = lookup[int(identifier)]
-            attrs[int(identifier)] = derive_attributes([r['z_bottom_geom_abs'], r['z_top_abs']], dem[ids == identifier].tolist())
+        for identifier, indices in owner_positions(ids):
+            r = lookup[identifier]
+            try:
+                attrs[identifier] = derive_attributes([r['z_bottom_geom_abs'], r['z_top_abs']], raw_dem[indices].tolist())
+            except VoxCityAdapterError as exc:
+                raise VoxCityAdapterError(f"{r['source_id']} (owner {identifier}, {len(indices)} cells): {exc}") from exc
         if previous is not None and np.array_equal(previous, ids):
             require(all(abs(float(r.height)-attrs[int(r.id)]['height']) < 1e-10 for r in frame.itertuples()),
                     'ground', 'height/ground fixed point inconsistent')
@@ -283,6 +305,11 @@ def execute_model(features, terrain, *, rectangle=None, extent=None, processing_
     audit_repaired_cells(projected, selected, repairs, geom, dem.shape)
     # Full footprints remain uncut, including crossing objects.
     frame, heights, segments, ids, attrs, iterations = raster_buildings(selected, rectangle, dem, inventory)
+    bottom_errors = {r['source_id']:r['z_bottom_geom_abs']-attrs[r['id']]['ground_eff_abs']
+                     for r in inventory if r['id'] in attrs}
+    outside_bottom = {sid:error for sid,error in bottom_errors.items() if abs(error)>3.}
+    require(not outside_bottom, 'source.bottom', 'source bottom/effective ground discrepancy over exploratory 3m review threshold: '
+            + str(len(outside_bottom)) + ' buildings; ' + str(sorted(outside_bottom.items(), key=lambda item:-abs(item[1]))[:10]))
     conditioned, d0_effective = effective_ground(ids, dem)
     effective = process_grid(ids, dem-dem.min())
     require(np.allclose(effective, conditioned-d0_effective, atol=1e-10, rtol=0),
@@ -295,16 +322,19 @@ def execute_model(features, terrain, *, rectangle=None, extent=None, processing_
     details, cells = [], []
     with rasterio.open(terrain) as ds:
         dem_bounds = box(*ds.bounds)
+    projected_by_id = dict(zip(projected.id, projected.geometry, strict=True))
+    geographic_by_id = dict(zip(frame.id, frame.geometry, strict=True))
+    roof_by_id = {row['id']:row['z_top_abs'] for row in inventory}
     for row in inventory:
         identifier = row['id']
-        p = projected.loc[projected.id == identifier].geometry.iloc[0]
+        p = projected_by_id[identifier]
         row['whole_footprint_in_dem_bounds'] = bool(dem_bounds.covers(p))
         row['intersects_actual_engine_domain'] = identifier in attrs
         if identifier not in attrs:
             row['disposition'] = 'OUTSIDE_ACTUAL_ENGINE_DOMAIN'
             continue
-        geo = frame.loc[frame.id == identifier].geometry.iloc[0]
-        row.update(attrs[identifier], owned_engine_cells=int(np.count_nonzero(ids == identifier)),
+        geo = geographic_by_id[identifier]
+        row.update(attrs[identifier], owned_engine_cells=attrs[identifier]['ground_sample_count'],
                    crosses_actual_engine_domain=not actual_domain.covers(geo), disposition='RASTERIZED')
         require(abs(row['ground_eff_abs']+row['height']-row['z_top_abs']) < 1e-9,
                 'H', 'roof/ground/relative-height identity failed')
@@ -327,14 +357,12 @@ def execute_model(features, terrain, *, rectangle=None, extent=None, processing_
             # Per-segment voxel endpoint, not the tallest anonymous class voxel
             # attributed to a possibly different last-wins owner.
             edge = d0_effective + int(ground_indices[i, j]) + int(float(r.height)+.5)
-            source_top_errors.append(edge-next(d['z_top_abs'] for d in details if d['id'] == int(r.id)))
+            source_top_errors.append(edge-roof_by_id[int(r.id)])
         cells.append(dict(i=int(i), j=int(j), owner_id=int(ids[i, j]),
                           contributor_ids=[int(r.id) for r in contributors], segments=segments[i, j]))
     qa['source_roof_segment_edge_minus_H_m'] = distribution(source_top_errors)
     qa['source_roof_segment_max_error_m'] = max(map(abs, source_top_errors))
     require(qa['source_roof_segment_max_error_m'] <= 2., 'source.roof', 'source roof/voxel segment discrepancy over 2m')
-    require(max(abs(r['bottom_minus_effective_ground_m']) for r in details) <= 3.,
-            'source.bottom', 'source bottom/effective ground discrepancy over exploratory 3m review threshold')
     qa.update(source_H_transform='NONE; Standard bytes read only', independent_cell_contributors='PASS',
               building_id_bijection='PASS', original_geometry_clipping='NONE', missing_buildings=[])
     for field in next(iter(attrs.values())):

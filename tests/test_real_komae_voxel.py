@@ -11,6 +11,18 @@ from ouem import real_komae_voxel as m
 from ouem.native.building.source_h_geometry import GeometryValidationError
 
 
+def test_grouped_owner_samples_keep_row_major_order_and_same_float64_mean():
+    ids = np.array([[7, 0, 319], [7, 319, 7], [0, 319, 7]], order='F')
+    dem = np.array([[66.731, 70., 88.046], [80.5, 83.5, 78.49999], [67., 72.1, 77.5]], order='F')
+    expected = dem.copy()
+    for owner, indices in m.owner_positions(ids):
+        original = dem[ids == owner]
+        assert np.array_equal(dem.ravel()[indices], original)
+        expected[ids == owner] = np.mean(original, dtype=np.float64)
+    conditioned, d0 = m.effective_ground(ids, dem)
+    assert np.array_equal(conditioned, expected) and d0 == expected.min()
+
+
 def terrain(path, values, bounds):
     xmin, ymin, xmax, ymax = bounds
     with rasterio.open(path, 'w', driver='GTiff', count=1, width=values.shape[1], height=values.shape[0],

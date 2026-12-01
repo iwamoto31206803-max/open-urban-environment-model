@@ -33,7 +33,8 @@ def run(root, configuration, output):
             "Terrain", "derived Terrain record required")
     rasters = [watch.capture(name, (Path(ref).parent/name).as_posix(), envelope["outputs"][name]["sha256"])
                for name in RASTERS]
-    features, ids, identity, members = load_members(watch, settings["member_receipts"], domain, target)
+    features, ids, identity, members = load_members(watch, settings["member_receipts"], domain, target,
+        extend_context=settings.get("extend_context", False))
     require(features.keys() == ready["buildings"].keys()
             and ids == {k for k,r in ready["buildings"].items() if r["target"]}
             and len(ids) == ready["target_all_full"], "Building", "actual member inventory differs from saved readiness")
@@ -42,7 +43,7 @@ def run(root, configuration, output):
             "Output", "output may not contain an input artifact")
     return run_bound(watch, grid, sources["terrain"], sources["chm"], rasters, features, ids, envelope_sha, out,
         target=target, schema="ouem-mixed-lod-canopy-scene/v0.1", start=start,
-        building_sources=dict(records=identity, members=members))
+        building_sources=dict(records=identity, members=members), pointz=settings.get("pointz", True))
 
 
 def main():
