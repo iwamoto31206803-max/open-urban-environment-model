@@ -254,9 +254,9 @@ def raw_selection(raw, selector, geometry, member, bounds, xy):
 def converter_passes(raw, bridge, paths):
     snapshots = {}
     for lod in (1,2):
-        snapshot = inspect_geopackage(paths[f"lod{lod}_gpkg"], LAYER)
         branch = bridge["branches"][str(lod)]
         expected = {sid:lods[lod] for sid, (lods, _, _) in raw.items() if lod in lods}
+        snapshot = inspect_geopackage(paths[f"lod{lod}_gpkg"], LAYER, allow_empty=lod == 2 and not expected)
         require(snapshot.features.keys() == expected.keys() == branch["features"].keys(),
                 f"Converter.LoD{lod}", "ID sets differ")
         results = Counter()
@@ -307,6 +307,8 @@ def gpkg_rows(paths, selected, snapshots, bridge, release, raw):
     require(actual.features.keys() == selected.keys(), "Native.IDs", "unexpected or missing selected ID")
     converter_attrs = {}
     for lod, snapshot in snapshots.items():
+        if not snapshot.features:
+            continue  # The empty branch was independently reconciled against Raw.
         with open_readonly(paths[f"lod{lod}_gpkg"]) as db:
             converter_attrs[lod] = {sid:(blob,height) for sid,blob,height in db.execute(
                 f'SELECT id,{quoted(snapshot.geometry_column)},measuredHeight FROM "bldg:Building"')

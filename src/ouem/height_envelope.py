@@ -13,7 +13,7 @@ import platform
 import re
 import subprocess
 import tempfile
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 import numpy as np
 import pyproj
@@ -38,6 +38,7 @@ class EnvelopeBlocked(ValueError):
 
 @dataclass(frozen=True)
 class GridSpec:
+    _MAX_CELLS: ClassVar[int] = 16_000_000
     bounds: tuple[float, float, float, float]
     resolution: float = 1.0
     epsg: int = 6677
@@ -50,8 +51,8 @@ class GridSpec:
         for v in self.bounds:
             if not math.isclose(v/self.resolution, round(v/self.resolution), rel_tol=0, abs_tol=1e-8):
                 raise EnvelopeBlocked("Bounds must align exactly to the explicit resolution")
-        if self.width <= 0 or self.height <= 0 or self.width*self.height > 16_000_000:
-            raise EnvelopeBlocked("PoC grid exceeds 16 million cells")
+        if self.width <= 0 or self.height <= 0 or self.width*self.height > self._MAX_CELLS:
+            raise EnvelopeBlocked(f"PoC grid exceeds {self._MAX_CELLS/1_000_000:g} million cells")
 
     @property
     def width(self): return round((self.bounds[2]-self.bounds[0])/self.resolution)
