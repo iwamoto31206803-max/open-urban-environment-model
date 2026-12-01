@@ -82,6 +82,18 @@ def test_geometry_collection_and_nonpolygonal_candidate_are_rejected(monkeypatch
     assert not transformed.geometry.iloc[0].is_valid
 
 
+def test_projected_inverse_overlap_uses_area_union_with_existing_budget():
+    from shapely.geometry import MultiPolygon, box
+
+    tiny = MultiPolygon([box(0, 0, 2, 3), box(2-1e-9, 0, 4, 3)])
+    equal_set, overlap = adapter.projected_area_for_comparison(tiny)
+    assert not tiny.is_valid and equal_set.equals(box(0, 0, 4, 3))
+    assert overlap == pytest.approx(3e-9)
+    large = MultiPolygon([box(0, 0, 2, 3), box(1.9, 0, 4, 3)])
+    with pytest.raises(adapter.VoxCityAdapterError, match="numerical overlap budget"):
+        adapter.projected_area_for_comparison(large)
+
+
 @pytest.mark.parametrize('case', ['small', 'material_line', 'material_area', 'line_only'])
 def test_experimental_numerical_collection_preserves_reference(monkeypatch, case):
     from shapely.geometry import LineString, box
