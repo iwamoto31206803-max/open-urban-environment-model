@@ -1,0 +1,62 @@
+{
+  "domain": [
+    -36118,
+    -34800,
+    -33900,
+    -32600
+  ],
+  "target": [
+    -36000,
+    -34700,
+    -34000,
+    -32700
+  ],
+  "pointz": false,
+  "extend_context": true,
+  "readiness": [
+    "data/work/m4-stage4-final-244/readiness.json",
+    "f409694eee5b887175391774efa3c33f9090bfdd3df9a45589aa23d64075ae64"
+  ],
+  "envelope": [
+    "data/work/m4-stage4-final-244/envelope/height_envelope_manifest.json",
+    "c414c4d903a52957614d515633c17e4a95663be8a42a29375f8c12d60abeb0cd"
+  ],
+  "member_receipts": [
+    [
+      "data/work/m4-stage4-inputs-242/building/53394324/consumer-final/receipt.json",
+      "0295fae5569bbd05ee63badc7cb8960988cf9effd70946a09cf34b8d04fa4aa2"
+    ],
+    [
+      "data/work/m4-stage4-inputs-242/building/53394325/consumer-final/receipt.json",
+      "79484fd4e3f97c72698c20f63490f974b8673a5c3334996527e637287b2b235d"
+    ],
+    [
+      "data/work/m4-stage4-inputs-242/building/53394326/consumer-final/receipt.json",
+      "87335007da8de167c1557a2697c22eaa6a996424a56ce72d6a8ce124cc28e878"
+    ],
+    [
+      "data/work/m4-stage4-inputs-242/building/53394334/consumer-final/receipt.json",
+      "933ae65c340b17305be7d9cff179ff01ca45bc58ede8705adf1a6f0527664acf"
+    ],
+    [
+      "data/work/m4-stage4-inputs-242/building/53394335/consumer/receipt.json",
+      "54882eed6d23052df112a29df5808546247b1e160b3aa740843162ec796689f3"
+    ],
+    [
+      "data/work/m4-stage4-inputs-242/building/53394336/consumer-final/receipt.json",
+      "107ed3ffa81e7c5297100775e2f2f759d8b1760ab82c550d975854e8c385fa2b"
+    ],
+    [
+      "data/work/m4-stage4-inputs-242/building/53394344/consumer-final/receipt.json",
+      "53bd9efaec148102cd8fbbb72ee33fd3955d163086d07d60f9c42a4585f0fdb2"
+    ],
+    [
+      "data/work/m4-stage4-inputs-242/building/53394345/consumer/receipt.json",
+      "17f23b59b83e1154f1a0a3c96007479a51a33dd3d77f5de216956230ac5342ac"
+    ],
+    [
+      "data/work/m4-stage4-inputs-242/building/53394346/consumer-final/receipt.json",
+      "139112368e0e5519110daaf9ebd17e2563707b64e77774a83c53aec3b6c1aa6f"
+    ]
+  ]
+}

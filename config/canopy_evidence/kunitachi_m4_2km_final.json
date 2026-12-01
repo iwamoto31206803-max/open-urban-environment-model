@@ -1,0 +1,23 @@
+{
+  "schema": "ouem-height-envelope-evidence/v0.1",
+  "chm_sha256": "164080f917acab974361cbc075a4682fff201b5ea6a93ffed990802ae521ca14",
+  "acquisition_record_sha256": "cbdecbcbe9759c57c258e14ac292c56dcd9ffe8a144be1dd6d03c9abaa963a06",
+  "height_semantics": "height_above_ground_m",
+  "height_reference": "local_ground",
+  "dem_quantity": "absolute_elevation_m",
+  "evidence": {
+    "source": "Meta and WRI CHMv2 exploration notebook; saved 2026-10-30, notebook SHA-256 ab633e66ce8da1b4f48fea0203703a4e2a5d56d28ed4129a710f5fb1222afffd",
+    "citation": "https://github.com/facebookresearch/dinov3/blob/main/notebooks/chmv2_dataset_exploration.ipynb",
+    "statement": "Each geotiff contains a single data band, which represents the top of canopy height above the ground in meters.",
+    "snapshot_path": "kunitachi_meta_chmv2_hag_excerpt.txt",
+    "snapshot_sha256": "e12f14a85773924a6a1d1e0cf78abec037b20e8d27b2752e529b6cace515b828"
+  },
+  "compatibility_review": {
+    "reviewer": "OUEM project owner (GitHub iwamoto31206803-max), bounded scenario decision in Issue #244",
+    "reviewed_at": "2026-12-01",
+    "basis": "https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/244 (section 1). Estimated local-ground HAG plus provider-declared T.P. derived bare-earth DEM without offset, only for the 2218 x 2200 m processing domain. Nearest at 1 m and CR=0.60. Ground agreement, epochs, vertical realization and scientific validity remain NOT_VERIFIED.",
+    "vertical_combination": "relative_height_plus_dem_no_offset",
+    "dem_vertical_reference": "T.P. (Tokyo Peil / Tokyo Bay mean sea level)",
+    "dem_sha256": "d13370d21ed1d028d80c76fd1e616f267b04b0d0960f4aba08865d4fb2dc54e2"
+  }
+}

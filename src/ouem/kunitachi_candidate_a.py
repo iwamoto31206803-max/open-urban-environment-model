@@ -10,7 +10,7 @@ import numpy as np
 
 from ouem import height_envelope as env
 from ouem.canopy_height_candidate import effective_hag, map_envelope_fields, meta_presence_fields
-from ouem.candidate_b_canopy_run import restore_segments
+from ouem.candidate_b_canopy_run import restore_sparse_segments
 from ouem.consumers._source_h_geometry import decode
 from ouem.consumers.source_h_standard import Watch
 from ouem.e2e_config import Extent
@@ -92,7 +92,7 @@ def exposed_building_sides(model):
     return np.nonzero(building & ~enclosed)
 
 
-def render_scene_preview(path, arrays, scene, *, title, building_sides=False):
+def render_scene_preview(path, arrays, scene, *, title, building_sides=False, thin=False):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -107,7 +107,10 @@ def render_scene_preview(path, arrays, scene, *, title, building_sides=False):
                                      ("TREE", -2, "#216b47", 1.2)):
         columns = np.any(model == code, axis=2)
         u, v = np.nonzero(columns)
-        tops = model.shape[2] - 1 - np.argmax((model == code)[u,v,::-1], axis=1)
+        if thin:
+            step = max(1, (len(u)+119999)//120000)
+            u, v = u[::step], v[::step]
+        tops = model.shape[2] - 1 - np.argmax(model[u,v,::-1] == code, axis=1)
         points.append(np.column_stack((arrays["centre_x"][u,v]-x0, arrays["centre_y"][u,v]-y0, d0+tops+.5)))
         colors.extend([color] * len(u))
         sizes.extend([size] * len(u))
@@ -120,6 +123,8 @@ def render_scene_preview(path, arrays, scene, *, title, building_sides=False):
         colors.extend(["#986c51"] * len(k))
         sizes.extend([1.5] * len(k))
         title += "\nColumn tops and sampled exposed building sides"
+    if thin:
+        title += " (display samples)"
     ax.scatter(*np.concatenate(points).T, c=colors, s=sizes, depthshade=False, linewidths=0)
     ax.set(xlim=(0, x1-x0), ylim=(0, y1-y0), xlabel="East from west bound (m)",
            ylabel="North from south bound (m)", zlabel="Voxel-centre H (m)", title=title)
@@ -127,6 +132,36 @@ def render_scene_preview(path, arrays, scene, *, title, building_sides=False):
     ax.legend(handles=legend, loc="upper right")
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
+
+
+def write_sparse_segments(path, cells, shape):
+    """Write the existing sparse JSON shape with bounded row serialization."""
+    header = '{"shape":'+json.dumps(list(shape))+',"cells":[\n'
+    with path.open('x', encoding='utf-8', newline='\n') as stream:
+        stream.write(header)
+        for index, cell in enumerate(cells):
+            stream.write(('' if not index else ',')+json.dumps(cell, allow_nan=False)+'\n')
+        stream.write(']}\n')
+    with path.open(encoding='utf-8') as stream:
+        require(stream.readline() == header, "segments", "saved shape differs")
+        for index, cell in enumerate(cells):
+            line = stream.readline()
+            require(line.startswith(',') == bool(index) and json.loads(line.lstrip(',')) == cell,
+                    "segments", "saved sparse row differs")
+        require(stream.read() == ']}\n', "segments", "saved row count differs")
+
+
+def export_scene_rasters(out, arrays, scene):
+    from ouem.b2_gvi import raster
+    from ouem.kunitachi_candidate_a_environment import actual_affine
+
+    affine = actual_affine(scene, arrays)
+    for key, units in (("terrain_H", "m"), ("effective_ground_H", "m"), ("building_ids", "owner code"),
+                       ("roi_mask", "category")):
+        raster(out/(key+".tif"), arrays[key], affine, metric=key, units=units)
+    raster(out/"tree_columns.tif", arrays["tree"].any(axis=2), affine, metric="TREE presence", units="category")
+    render_scene_preview(out/"scene_preview.png", arrays, scene, title="Kunitachi 2 km scene",
+                         building_sides=True, thin=True)
 
 
 def run(root, target, receipt, receipt_sha, envelope, envelope_sha, output):
@@ -138,19 +173,23 @@ def run(root, target, receipt, receipt_sha, envelope, envelope_sha, output):
 
 
 def run_bound(watch, grid, terrain, chm, rasters, features, target_ids, envelope_sha, output, *,
-              target, schema, start, building_sources=None):
+              target, schema, start, building_sources=None, pointz=True):
     engine = voxcity_provenance()
     require(engine["verified"], "VoxCity", "pinned CPU engine installation required")
     out = Path(output)
     out.mkdir()
+    from ouem.b2_gvi import memory_bytes
+
+    timing = {}
+    stage = time.perf_counter()
     try:
         arrays, meta, _, cells = execute_model(features, terrain, extent=Extent(analysis=target),
             processing_bounds=grid.bounds, target_source_ids=target_ids)
+        timing["building_and_base_seconds"] = time.perf_counter()-stage
+        timing["peak_through_base_bytes"] = memory_bytes(peak=True)
+        stage = time.perf_counter()
         ids = arrays["building_ids"]
-        rows = [[[] for _ in range(ids.shape[1])] for _ in range(ids.shape[0])]
-        for cell in cells:
-            rows[cell["i"]][cell["j"]] = cell["segments"]
-        segments = restore_segments(rows, ids.shape, ids)
+        segments = restore_sparse_segments(cells, ids)
         x, y = arrays["centre_x"], arrays["centre_y"]
         hag = env.sample_raster(chm, grid)
         presence = map_envelope_fields(grid, meta_presence_fields(hag, effective_hag(hag)), x, y, centre_epsg=6677)
@@ -161,22 +200,34 @@ def run_bound(watch, grid, terrain, chm, rasters, features, target_ids, envelope
             profile="meta_estimated_canopy_hag", provenance=envelope_sha, numba=meta["numba"])
         arrays.update(current=current, no_canopy=control, tree=tree, relative_top=high, relative_bottom=low,
                       **presence, **sampled)
+        timing["canopy_seconds"] = time.perf_counter()-stage
+        timing["peak_through_canopy_bytes"] = memory_bytes(peak=True)
+        stage = time.perf_counter()
+        del segments
         bundle = out / "model.npz"
         with bundle.open("xb") as stream:
             np.savez_compressed(stream, **arrays)
         with np.load(bundle, allow_pickle=False) as saved:
             require(set(saved.files) == set(arrays) and all(saved[k].dtype == v.dtype
                     and np.array_equal(saved[k], v) for k, v in arrays.items()), "Model", "array readback differs")
-        write(out / "building_segments.json", dict(shape=list(ids.shape), cells=cells))
         scene = shared_grid(meta["grid"], qa)
         title = "Kunitachi Candidate A" if building_sources is None else "Mixed-LoD canopy scene"
-        export_scene(out, arrays, scene, title=title)
+        if pointz:
+            write(out / "building_segments.json", dict(shape=list(ids.shape), cells=cells))
+            export_scene(out, arrays, scene, title=title)
+        else:
+            write_sparse_segments(out / "building_segments.json", cells, ids.shape)
+            del cells
+            export_scene_rasters(out, arrays, scene)
         watch.unchanged()
         values, counts = np.unique(current, return_counts=True)
+        timing["save_and_gis_seconds"] = time.perf_counter()-stage
+        timing["peak_working_set_bytes"] = memory_bytes(peak=True)
         result = dict(status="COMPLETED", schema=schema, grid=scene, building=meta, canopy=qa,
                       counts={str(v): int(n) for v, n in zip(values, counts)},
                       modelled_presence={k: int(v.sum()) for k,v in presence.items()}, engine=engine,
                       implementation_sha256=digest(__file__), inputs=watch.identities,
+                      timing=timing, full_pointz=pointz,
                       outputs={p.name: digest(p) for p in out.iterdir() if p.is_file()},
                       elapsed_seconds=time.perf_counter()-start, terrain_integration_ready=False,
                       scientific_validation="NOT_VERIFIED", formal_acceptance="NOT_VERIFIED")
@@ -187,7 +238,8 @@ def run_bound(watch, grid, terrain, chm, rasters, features, target_ids, envelope
         pending.rename(out / "manifest.json")
         return result
     except Exception as exc:
-        write(out / "failure.json", dict(status="BLOCKED", error=str(exc)))
+        write(out / "failure.json", dict(status="BLOCKED", error=str(exc), timing=timing,
+            elapsed_seconds=time.perf_counter()-start, peak_working_set_bytes=memory_bytes(peak=True)))
         raise
 
 

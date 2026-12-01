@@ -1,0 +1,17 @@
+study_area:
+  id: kunitachi_m4_2km_final
+  name: Kunitachi cross-municipality 2 km pilot, west-extended processing domain
+  phase: M4_Stage_4_Experimental
+
+crs:
+  epsg: 6677
+
+extent:
+  xmin: -36118.0
+  ymin: -34800.0
+  xmax: -33900.0
+  ymax: -32600.0
+
+size:
+  width_m: 2218
+  height_m: 2200

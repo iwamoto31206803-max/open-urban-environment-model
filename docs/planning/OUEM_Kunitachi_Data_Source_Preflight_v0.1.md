@@ -491,3 +491,38 @@ LoD2なしの7件では、固定Converterがexit 0で、地物テーブルを持
 次回は西端の変更を独立レビューし、確定域で入力を再束縛した後、一つのCPU格子で実行する。最小実装は、①候補固定の保存入力ピンを実行設定で受ける、②segmentの疎な保存とSHAによる再読込を使い、必要時だけAPIの格子表現に展開、③所有棟ごとの全格子走査と巨大JSONの複製をプロファイルし、必要なら同じ平均・順序を保持した集計に置換、④PointZを任意にし、未出力のGISをB1/B2の入力条件にしない。実軸でGeoTIFFを登録して指標・マスクと軽量3Dを主出力とする。B1の方向支持は最終Nz/D0／観測点で判定し、B2は外部未確認の有限域として報告。DEM継ぎ目、局所的な所有棟別平均、観測実高さと光学条件は候補Cの制限を引き継ぐ。
 
 今回、実3Dボクセル、B1/B2、新領域の科学的妥当性・統合の正式受入は未実施。`terrain_integration_ready=false`。関連テストはTerrain・Envelope 50件PASS（Rasterio既存警告77件）、Building 84件PASS。全回帰は既存Windows／Ubuntu CI。
+
+## 12. Stage 4 西側拡張と実格子での統合確認
+
+2026-12-01 JST、`aa9646c7565f28a8d9572b1b656369a07b96b679`（PR #243マージ後）を基点とし、Windows OUEM venv、Python 3.11.9、固定VoxCity 1.7.0 CPUを使用。2 km対象域 `[-36000,-34700,-34000,-32700]`、西端を18 m広げた処理域 `[-36118,-34800,-33900,-32600]`。新規出力は `data/work/m4-stage4-final-244/`。行政界は評価抽出・集計に残す。[Issue #244](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/244)
+
+### 入力と対象形状を確定
+
+- 9件の既存Consumer receiptをSHAで束ね直した。対象13,034棟に増減なし。追加130棟はすべてLoD1の周辺棟（53394324で30、53394334で62、53394344で38）。追加130棟は、以前に全memberを照合したConverterの出力、元GML XYZ/H・属性、同一のXY変換から追加した。既存Standardの選択集合とreceiptsを変更せず、Converterは再実行していない。結果15,927棟、背景候補2,893棟。うち2,562棟の背景と全対象13,034棟が北上・実格子双方の支持内。西端の対象 `bldg_20d15de5-9383-4b50-8155-4a0655c32f02` も実格子内に収まった。これは水平フットプリントの判定。
+- 保存56枚によるDerived TerrainはEPSG:6677、4,436×4,400・0.5 m、19,518,400セルすべて有効。既存QAで元値・マスクを保持し逆引きTIFFを保存。別途、拡張域の出力と両manifestだけに対応する個別受入を記録した。[拡張域Terrainの個別受入](../acceptance/OUEM_A2_Derived_Terrain_Kunitachi_M4_2km_Final_20261201.md)
+- 保存COGと索引から新cropをオフライン生成し、面積を限定したCR=.60・オフセットなしのHAG加算でHeight Envelopeを生成した。北上1 mは4,879,600セル全有効、うちCHM有効ゼロ4,242,819。上端66.740～109.174 m、下端66.740～95.974 m。実格子2,200×2,218、軸0真方位約−0.233°、調整済みXY約1.000084 m。西帯39,600点を含む全実中心にDEM／CHM／Envelopeの有効値。中心座標で抽出した対象は4,000,003点。実中心の元CHM正値636,735、有効ゼロ4,242,865。Envelope経由で正の厚さがあるのは636,796点。北上と実格子の差を保持する。元DEMの継ぎ目、T.P.とHAGの現地整合は引き続き未検証。[実行設定](../../config/m4_stage4_final_scene.json) [CHM証拠](../../config/canopy_evidence/kunitachi_m4_2km_final.json)
+
+| 証拠 | SHA-256 |
+| --- | --- |
+| `member-delta.json` | `e3b092ed883966691c9519369983dd32a49dd90e0d4bb86c68df1fbe595008da` |
+| `readiness.json` | `f409694eee5b887175391774efa3c33f9090bfdd3df9a45589aa23d64075ae64` |
+| `mosaic/terrain_source_tile.tif` | `d3a8724a1e7bb699a4ba86316dce2c1ba507657615b6b67be203df4d4b325aa0` |
+| `chm/chmv2_aoi.tif` | `164080f917acab974361cbc075a4682fff201b5ea6a93ffed990802ae521ca14` |
+| `chm/acquisition-record.json` | `cbdecbcbe9759c57c258e14ac292c56dcd9ffe8a144be1dd6d03c9abaa963a06` |
+| `envelope/height_envelope_manifest.json` | `c414c4d903a52957614d515633c17e4a95663be8a42a29375f8c12d60abeb0cd` |
+
+### 実装と資源
+
+所有IDを安定ソートし、所有棟の元DEM標本順序を保って既存のfloat64平均・属性算定を適用する。VoxCity側の固定処理は変更しない。既存の疎な区間JSONを保ち、処理時の空セルリスト複製とJSON文字列全体の生成を削減。区間の順序・有限性・重複・所有セル支持を確認する。広域設定でPointZを省略し、統合成立時は保存モデル・区間と実格子の地盤／所有ID／TREE／ROIのGeoTIFF、表示用に間引いた側面付きPNGを作成する。旧来のPointZを出す入口は引き続き利用できる。
+
+実行前の物理RAM 27.75 GiB、利用可能15.36 GiB、空き約807 GiB。前回の約60層／保守的な一時約123層を目安に、4.88M列のint8 1配列約293～600 MB、主要3配列約0.88～1.80 GBと見込んだ。Pythonオブジェクトと作業コピーには別容量が必要。`run_bound`はエンジンと検証、樹冠、出力の時間、プロセスpeakを記録する。関連pytestは74件PASS（13 warnings）。
+
+### 実統合は高さ条件で停止（BLOCKED）
+
+`python -B -m ouem.mixed_lod_canopy_scene --root . --configuration <checkout>/config/m4_stage4_final_scene.json --output <新規出力>` で一度実行。数値補修とそのセル判定を通過し、対象13,034棟と支持域内の周辺2,562棟をCPUの最初のラスタ化に投入した。実対象を削除せず、旧しきい値を保った。初期IDラスタの全棟所有確認を通過した後、所有セルの地盤から正の高さを導出できず、次の所有反復・3Dボクセル化へ進まなかった。終了コード1。基点確認と入力結合を含む停止までの実測225.98秒、プロセスpeak 2,120,425,472 bytes（1.97 GiB）。メモリ不足は観測されなかった。3D・樹冠・GISを含む全工程の実測ではない。
+
+停止値に一致するのは `53394336` の対象LoD1 `bldg_83ef12a8-8044-4e5e-870f-870ae08bd8f4`。元形状の下端H 81.700 m、上端H 82.900 m、保存属性 `measuredHeight` 1.4 m。実セル52個の標高範囲81.270～83.391 m、平均82.909596 m、屋根H−平均地盤は **−0.009596 m**。局所診断で初回の0.3占有判定と所有順を再現し、該当セルで競合0、元DEMタイル `09LD1124` 一枚だった。所有棟の地盤平均値・配置を保ったまま正の押出し高さが成立する根拠は得られていない。元データの時点、地盤の意味・現地精度、追加の高さ不成立の有無は未検証。形状・標高・丸め・しきい値は変更していない。提出コードでは同じエラーにsource ID、owner ID、セル数も含める。
+
+`integrated/failure.json`（SHA `00bab3f54c9877a6608d95f1c59f4ccf7cf1f832ac159e860a36060b6588629b`）を保持し、完成manifest・NPZ・占有PointZは存在しない。局所の元データから作った診断成果は `ground-stop-diagnostic.json`（SHA `d1f82ad15be302c6983ec55f3a01c80a3e1ee2c7ef83b97bdc1b5dddcbac676a`）、`ground-stop-footprint.geojson`、`ground-stop-dem.tif`、`ground-stop-preview.png`（SHA `23fc371bb5ccfb1d7c8c70c70cfa06ee38e7890766042d42c8ddab1c04b02361`）。3D図は元LoD1面と地盤の照合用。`integration-code.json` は実行時の関連モジュールSHAを記録。最終の地盤診断とラスター出力の該当pytestは14件PASS（12 warnings）。
+
+次は該当棟のPLATEAUと保存DEMの由来・時点・地盤の意味をレビューし、同じ根拠で他の対象にも適用できる処理可否を判断する。適格性を確認できない間は統合を保留する。統合成立後のB1/B2は保存実格子、観測点XYZ、太陽方向支持、市別の報告マスクを読み、PointZの存在に依存させない。B2の外部支持は未確認で、候補域の100 mを十分とみなさない。B1/B2実行、科学的妥当性、統合正式受入は未実施。`terrain_integration_ready=false`。
