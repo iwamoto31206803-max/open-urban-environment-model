@@ -22,6 +22,12 @@ PROFILE = "ouem-tama-same-source-terrain-candidate/v0.1"
 RESOLUTION = .5
 
 
+class MosaicGrid(GridSpec):
+    """Bound the aligned Float32 Terrain and UInt16 lookup allocations separately."""
+
+    _MAX_CELLS = 20_000_000
+
+
 def grid_index(offset):
     index = offset / RESOLUTION
     require(np.isfinite(index) and index == round(index), "mosaic.alignment", "tile phase differs from crop")
@@ -99,7 +105,7 @@ def write_raster(path, grid, array, nodata, tags):
 def run(root, receipt, receipt_sha, tiles, bounds, output):
     start = time.perf_counter()
     watch = Watch(root)
-    grid = GridSpec(tuple(bounds), resolution=RESOLUTION)
+    grid = MosaicGrid(tuple(bounds), resolution=RESOLUTION)
     out = Path(output).resolve()
     out.mkdir()
     try:

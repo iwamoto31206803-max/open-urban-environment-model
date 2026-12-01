@@ -95,7 +95,7 @@ def verify_bridge(receipt_path, receipt_sha, selector, archive, *, member, relea
             require(branch[key]["path"] == str(path), key, "unexpected Converter artifact path")
             artifacts[f"lod{lod}_{key}"] = branch[key]
             bridge.verify_artifact(branch[key])
-        snapshot = inspect_geopackage(gpkg, bridge.LAYER)
+        snapshot = inspect_geopackage(gpkg, bridge.LAYER, allow_empty=lod == 2 and not expected[lod])
         comparison = bridge.reconcile(expected[lod], snapshot)
         require(all(branch[key] == value for key, value in comparison.items())
                 and all(f["result"] in bridge.MATCHES for f in comparison["features"].values()),

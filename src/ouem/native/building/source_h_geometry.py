@@ -127,7 +127,7 @@ class GpkgSnapshot:
                 "geometry_blob_sha256": self.geometry_hashes}
 
 
-def inspect_geopackage(path, layer):
+def inspect_geopackage(path, layer, *, allow_empty=False):
     """Audit every feature; semantic H/LoD/source correspondence are separate."""
     try:
         with open_readonly(path) as conn:
@@ -135,6 +135,12 @@ def inspect_geopackage(path, layer):
                     "database.application_id", "GeoPackage application ID required", "GPKG_INVALID")
             require(conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok", "database", "SQLite integrity failure")
             require(not conn.execute("PRAGMA foreign_key_check").fetchall(), "database", "foreign key violation")
+            if allow_empty and not conn.execute("SELECT 1 FROM gpkg_contents LIMIT 1").fetchone():
+                tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')")}
+                require(tables == {"gpkg_contents", "gpkg_geometry_columns", "gpkg_spatial_ref_sys"}
+                        and not conn.execute("SELECT 1 FROM gpkg_geometry_columns LIMIT 1").fetchone(),
+                        "database", "empty Converter output contains unexpected content")
+                return GpkgSnapshot(layer, "", {}, {})
             contents = conn.execute("SELECT data_type,srs_id FROM gpkg_contents WHERE table_name=?", (layer,)).fetchall()
             require(contents == [("features", 6697)], "gpkg_contents", "one feature layer declaration with 6697 required", "CRS_INCONSISTENT")
             columns = conn.execute("SELECT column_name,geometry_type_name,srs_id,z,m FROM gpkg_geometry_columns WHERE table_name=?", (layer,)).fetchall()
@@ -166,7 +172,7 @@ def inspect_geopackage(path, layer):
                 features[identifier] = tree
                 hashes[identifier] = hashlib.sha256(blob).hexdigest()
                 require(len(features) <= 100_000, "layer", "feature resource budget exceeded")
-            require(features, "layer", "no buildings")
+            require(features or allow_empty, "layer", "no buildings")
             return GpkgSnapshot(layer, column, features, hashes)
     except sqlite3.Error as exc:
         raise GeometryValidationError("GPKG_INVALID", str(path), str(exc)) from exc

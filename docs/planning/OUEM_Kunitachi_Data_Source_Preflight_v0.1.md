@@ -441,3 +441,53 @@ Shapely `ops.transform` のDeprecationWarningが出るが、依存・既存コ�
 候補Cの観測点は地盤上2.001～3.000 m。局所的な所有棟別平均の差、光学仮定、外部遮蔽物、B2有限域を引き継ぐ。今回の判断は実行準備であり、科学的妥当性・正式受入は `NOT_VERIFIED`、`terrain_integration_ready=false`。次にレビューする対象は、上表の7件、100 m処理域候補、追加memberおよび未知被覆が見つかった場合の扱い。
 
 ローカル監査証拠は `data/work/m4-stage4-readiness-240/`。`catalogue-receipts.json` と `ancillary-receipts.json` に公式URL・取得日時・応答SHA、`zip-directory-receipts.json` に取得範囲・索引SHAとCRC、`member-heads.json` に各URL・ETag、`building-coverage.json` と `raster-readiness.json` に被覆・保存ラスタの診断を記録。元データと既存の実験出力を保持し、実行コード・契約に変更がないためローカルpytestは省略した。
+
+## 11. Stage 4 入力準備の実行記録
+
+2026-12-01 JST、Windows・OUEM venv Python 3.11.9、`ace654b44a4bab082f73ba6ff8bdba1ceb3e4f7f` を基点とする独立クローン。対象 `[-36000,-34700,-34000,-32700]` を維持し、`[-36100,-34800,-33900,-32600]` は**候補域の成果**として保存した。市境は報告と抽出にのみ使用。新規データと実行出力の保存基点は `data/work/m4-stage4-inputs-242/`。[Issue #242](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/242)
+
+### Buildingの取得と9 memberの検証
+
+取得した7件・289,308,478 bytesはすべて公式ZIP索引の展開サイズ・CRCに一致した。記録した取得元は§10の個別URL。`acquisition-receipt.json` SHA-256 `975cb4f7851527d1306e2f297611d26a031dbd1be87b064e3830603ae12ec00d` にURL、実日時、バイト数、CRC、SHAを保存。保存2件は元receiptを再利用（84,732,470 bytes）。追加辞書は実参照があった `LandSlideRiskAttribute_areaType.xml`（1,344 bytes、SHA `298368da7fa83e258f2e554cd0bac3b8b2565763c08e5ddbdbd56ff37ecc1529`）と `LandSlideRiskAttribute_description.xml`（1,042 bytes、SHA `dc98ff71d65ebd3e0ab85e6e35663d22cc659083d23843f920b83d1929e5339a`）のみ。既存29件はSHAを照合して保持。`codelist-receipt.json` SHA `8bb74251704984c8c76d8e4a261d846aef1144216056f91469875fc2b30730d2`。全市ZIP・別自治体の同名member・追加DEM/CHMは取得していない。
+
+| member | 状態 | 受信／保存 bytes・CRC-32 | Raw SHA-256 | 全Raw／候補域／対象 | 候補域LoD2 |
+| --- | --- | --- | --- | ---: | ---: |
+| 53394324 | 新規 | 32,578,203・`a92df06a` | `4bb910626d18d2a9e5cebbab7bd4c1130add4328f4ebc7b5336ccdaf44c6d6a6` | 2,546／683／415 | 0 |
+| 53394325 | 新規 | 33,179,205・`4867020b` | `309dec52e18f35bec8f114810511b90a054497ddb3f759757f9a6082c549b002` | 2,614／1,965／1,744 | 0 |
+| 53394326 | 新規 | 42,725,438・`830cf2dc` | `cb84ceb9bb43b391662a543769e10fc35263f2ff0bfcad4045fd03b0ae50de9d` | 3,367／2,022／1,521 | 0 |
+| 53394334 | 新規 | 51,241,517・`70b39952` | `55d514cbf7988b1a23776605442d5730f5826dbddd8b4d49c43a4b03d9a9b4e8` | 4,060／985／648 | 0 |
+| 53394335 | 保存再利用 | 43,330,011・`1b53e357` | `a8c291eb410b893861e978b20e2b85b64827a02c884e097801d6b4cda255e4b7` | 2,728／2,728／2,728 | 299 |
+| 53394336 | 新規 | 49,367,833・`661c15c3` | `0a6be84592f95d0060dc4483653e58613c1fe8f137d2bb6830ef0690fa2e3a98` | 3,837／2,996／2,651 | 0 |
+| 53394344 | 新規 | 30,812,596・`d6030d50` | `56fe13c2a4d9bdf313af84e402af134279bde4260e6dc740fcf26b007635e890` | 2,431／542／338 | 0 |
+| 53394345 | 保存再利用 | 41,402,459・`b4fc7fef` | `0fe3225e9bb275b84c2b8fae6713c4e19a5ef93b72770a2b73b5f541d20a04b6` | 3,141／1,945／1,517 | 8 |
+| 53394346 | 新規 | 49,403,686・`55d4bed3` | `5380cbf94c798c4d87fb111054e05be225a59d9d6412d8bda3798c51a771c518` | 3,836／1,931／1,472 | 0 |
+
+**全9 memberの独立Consumer PASS。** 全Raw 28,560件はID重複0。候補域15,797件（LoD1 15,490、LoD2 307）、対象13,034件（12,727／307）、背景候補2,763件。同一配布の既存結合で上記選択集合と15,797件の衝突なしの決定的な数値ID候補を確認した。選択は2025/spec 5.0配布で、実XMLのEPSG:6697 `(lat,lon,H)` と鉛直Hを検証。StandardはXYのみEPSG:6677へ変換。対象のRaw `uro:city` は国立8,339・国分寺4,064・府中626・立川5件。市コードは来歴の属性として保持し、所有や遮蔽を市境で分割しない。候補域の原形状の下端H 67.060～87.030 m、上端H 69.100～123.888 m、高さ差0.700～49.148 m。`measuredHeight` は15,751件（1.0～51.1 m）。実効地盤に対するエンジン高さは未計算。広域で選択集合が変わったため、2保存Rawも前回証拠を上書きせず、既存の固定 `nusamai 0.1.19` 経路で新しい範囲を検証した。
+
+LoD2なしの7件では、固定Converterがexit 0で、地物テーブルを持たない空のGeoPackageを出力した。初回試行と証拠を保持した。Bridge・Native・独立Consumerは、**全RawからLoD2が0件と確認できる場合のみ**、正規のGeoPackageヘッダー・整合性を持ち、余計なテーブル／地物登録がない空出力を扱う。LoD1、有効LoD2、実ID、XYZ/H、辞書、受入の条件を維持した。停止した7件だけを修正版で別出力に処理し、属性参照を空分岐から外した後は保存StandardからConsumerのみ再開した。
+
+### Terrain、CHM、Height Envelope
+
+- 保存56 DEMから既存経路で作成した地盤は、EPSG:6677・4,400×4,400セル・0.5 m。全19,360,000有効、重複・欠測0、元値・マスク・元タイル逆引きを保存。標高66.731～88.072 m。0.5 m候補の19.36Mセルは既存Envelopeの16M上限を超えるため、**モザイク専用**の上限を20Mに設定した。Envelope自体の上限・位置・品質条件は従来どおり。逆引きTIFF SHA `670e1c570feaf0f242c40412d6f51e13050c338ba8e5c3a2c24527599a24338d`。[このTIFFと両manifestに限った個別受入](../acceptance/OUEM_A2_Derived_Terrain_Kunitachi_M4_2km_Context_20261201.md)
+- 保存COG `1330021122` と保存索引を元バイトのまま使い、既存`--index`／`--tiles-dir`で新cropを一度生成した。crop SHA `d3ce932d4c2830eed3907f88b84dff320b8cace9f2624cd4c4e5868298ecaa01`、取得記録 SHA `5d76d7a5ba310bb8ad22bc90ab5a70d277380f0de7a6f7711f81c5d57741fe47`。モジュールSHAは基点mainと一致。新Study Areaの未追跡状態を取得記録に残しているため `committed_code_identity_verified=false`。記録は変更していない。
+- 既存CLIでHeight Envelopeを一度生成。北上1 mで4,840,000有効、欠測・範囲外0、CHM有効ゼロ4,206,705。絶対上端66.740～109.174 m、下端66.740～95.974 m。独立した実セル中心の座標計算では2,200×2,200、軸0真方位約−0.233°、調整後XY間隔約1.000084 m、対象4,000,000点。実中心DEM・CHM・Envelopeの全4,840,000点に有効な入力があり、実中心で元CHM最近傍の正値633,245、有効ゼロ4,206,755。北上格子との差を保持する。T.P.は提供元宣言、HAGは推定値。CR=.60・オフセットなしの用途限定シナリオで、鉛直・現地精度は未検証。[Study Area](../../config/study_areas/kunitachi_m4_2km_context.yaml) [CHM根拠](../../config/canopy_evidence/kunitachi_m4_2km_context.json)
+
+| 証拠 | SHA-256 |
+| --- | --- |
+| `envelope/height_envelope_manifest.json` | `2f9aa330981dd6f5d3b257f9b0e257b8a69a501bb185a2f17b7a9ed88f736c29` |
+| `actual-grid.json` | `1a963d3615b5ef44c9fdde6a61c270c3f7dcbbee33aad63b69eb3cada8933f7c` |
+| `building-selection.json` | `f61e30f91517c14aef824d5a53205b2d62faf886327717886af0f2daab744131` |
+| `building-support.json` | `2cec73832b5080e8ae7b379f1fe8509028f55cd799cb253bd696bcc1b761a823` |
+| `combined-building-receipt.json`（9 Consumer receiptのパス・SHA） | `a613bf47c52d8ca3cd5568fcc20098b7d8d1799013319e0f00a98f009c0f41ac` |
+
+### 統合へ進む前の条件
+
+**候補域は未確定（HOLD）。** 対象13,034件のうち13,033件は北上・実格子の両フットプリント内に収まる。対象境界越え293件のうち `53394344` の `bldg_20d15de5-9383-4b50-8155-4a0655c32f02` 1件は西端を16.860 m越える。全形状の範囲は約 `[-36116.86,-32717.72,-35995.11,-32636.27]`。背景候補2,763件のうち2,431件は両範囲で支持、327件は両範囲で不足、5件は北上のみで支持。経緯度へ変換した対象9件が補修前に無効で、既存の数値補修とセル影響の検証を統合時に要する。全体の所有・D0・Nzは未決定。
+
+西側のみ18 m広げた `[-36118,-34800,-33900,-32600]` を最小レビュー候補とする。既存公式索引から新しい交差メッシュは見つからず、保存DEM56枚と元CHMの幾何被覆はある。外側100 mを含めた公式メッシュ照合でも追加候補は見つからなかったが、遠方・未取得memberからの流入の完全性は未検証。拡張案の実中心、追加窓マスク、選択集合と全対象の支持を確認してから確定する。背景だけの不足で処理域を再帰的に広げない。拡張後は同じ原本から必要なTerrain・CHM・Envelopeを新規作成し、出力に対応する受入記録を使う。今回の成果と受入を変更・転用しない。
+
+実中心の元DEMは66.731～88.046 m、選択形状の最大屋根Hは123.888 m。元DEM最小から屋根・Envelope上端までの差に離散化を見込むと、実占有の目安は約60層。固定Voxelizerの一時容量には相対建物高、正規化DEM、相対樹冠上端が同じセルで加算される。各最大値を別々に足す保守上限は約123層で、実D0・Nzは所有別地盤と占有計算で確定する。4.84M列のint8は60～123層で約290～595 MB／配列、Current・対照・TREEの3配列で約0.87～1.79 GB。float64水平1面は38.7 MB、空listと参照だけで概算310 MB。重複するsegmentsのPythonオブジェクト・JSON再直列化・作業コピーは別。物理RAM約27.7 GiB、調査中利用可能約14.9 GiB、空きディスク約807 GiB。候補C環境peak 872.4 MiBは実測で、統合peakや2 km実時間は未計測。
+
+次回は西端の変更を独立レビューし、確定域で入力を再束縛した後、一つのCPU格子で実行する。最小実装は、①候補固定の保存入力ピンを実行設定で受ける、②segmentの疎な保存とSHAによる再読込を使い、必要時だけAPIの格子表現に展開、③所有棟ごとの全格子走査と巨大JSONの複製をプロファイルし、必要なら同じ平均・順序を保持した集計に置換、④PointZを任意にし、未出力のGISをB1/B2の入力条件にしない。実軸でGeoTIFFを登録して指標・マスクと軽量3Dを主出力とする。B1の方向支持は最終Nz/D0／観測点で判定し、B2は外部未確認の有限域として報告。DEM継ぎ目、局所的な所有棟別平均、観測実高さと光学条件は候補Cの制限を引き継ぐ。
+
+今回、実3Dボクセル、B1/B2、新領域の科学的妥当性・統合の正式受入は未実施。`terrain_integration_ready=false`。関連テストはTerrain・Envelope 50件PASS（Rasterio既存警告77件）、Building 84件PASS。全回帰は既存Windows／Ubuntu CI。

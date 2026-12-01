@@ -6,6 +6,17 @@ import rasterio
 from affine import Affine
 
 from ouem import tama_dem_mosaic as mosaic
+from ouem.height_envelope import EnvelopeBlocked, GridSpec
+
+
+def test_mosaic_grid_bounds_its_own_native_allocations():
+    grid = mosaic.MosaicGrid((0., 0., 2200., 2200.), resolution=.5)
+    assert (grid.width, grid.height) == (4400, 4400)
+    assert GridSpec((0., 0., 2200., 2200.)).width == 2200
+    with pytest.raises(EnvelopeBlocked, match="16 million"):
+        GridSpec(grid.bounds, resolution=.5)
+    with pytest.raises(EnvelopeBlocked, match="20 million"):
+        mosaic.MosaicGrid((0., 0., 2300., 2300.), resolution=.5)
 
 
 def inputs(root, *, east_x=1., bad=False):

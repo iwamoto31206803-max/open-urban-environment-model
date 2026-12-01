@@ -190,7 +190,7 @@ def convert(binary, extracted, lod, out, expected):
         if output.is_file():
             execution["gpkg"] = artifact(output)
         require(execution["exit_code"] == 0, "Converter", "nonzero exit; see logs")
-        comparison = reconcile(expected, inspect_geopackage(output, LAYER))
+        comparison = reconcile(expected, inspect_geopackage(output, LAYER, allow_empty=lod == 2 and not expected))
         verify_artifact(execution["gpkg"])
         execution.update(comparison)
     except (OSError, ValueError) as exc:

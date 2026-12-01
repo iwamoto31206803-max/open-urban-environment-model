@@ -23,6 +23,25 @@ def gpkg(tmp_path, rows):
     return path
 
 
+def test_empty_converter_catalogue_requires_explicit_empty_branch(tmp_path):
+    path = gpkg(tmp_path, [])
+    with db(path) as conn:
+        conn.execute('DROP TABLE "bldg:Building"')
+        conn.execute("DELETE FROM gpkg_geometry_columns")
+        conn.execute("DELETE FROM gpkg_contents")
+        conn.commit()
+    with pytest.raises(ValueError, match="one feature layer"):
+        bridge.inspect_geopackage(path, bridge.LAYER)
+    snapshot = bridge.inspect_geopackage(path, bridge.LAYER, allow_empty=True)
+    assert bridge.reconcile({}, snapshot)["expected_features"] == 0
+    assert bridge.reconcile({"required": []}, snapshot)["results"] == {"MISSING": 1}
+    with db(path) as conn:
+        conn.execute("CREATE TABLE unregistered_geometry (geometry BLOB)")
+        conn.commit()
+    with pytest.raises(ValueError, match="unexpected content"):
+        bridge.inspect_geopackage(path, bridge.LAYER, allow_empty=True)
+
+
 def test_both_passes_cover_raw_presence_and_selected_geometry(tmp_path):
     one = building("one", two=False)
     two = building("two", one=False, refs=True)
