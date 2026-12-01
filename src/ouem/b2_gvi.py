@@ -144,8 +144,8 @@ def unchanged(saved):
     saved['upstream'].unchanged()
 
 
-def memory_bytes():
-    """Current process working set, stdlib only; no new monitoring dependency."""
+def memory_bytes(*, peak=False):
+    """Process working set or its lifetime peak, using the standard library."""
     if os.name == 'nt':
         import ctypes
         from ctypes import wintypes
@@ -163,8 +163,11 @@ def memory_bytes():
         query.restype = wintypes.BOOL
         if not query(kernel.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
             raise OSError('GetProcessMemoryInfo failed')
-        return int(counters.WorkingSetSize)
+        return int(counters.PeakWorkingSetSize if peak else counters.WorkingSetSize)
     # Linux RSS, for synthetic CI only. Targeted execution is ordinary Windows.
+    if peak:
+        from resource import getrusage, RUSAGE_SELF
+        return getrusage(RUSAGE_SELF).ru_maxrss * 1024
     return int(Path('/proc/self/statm').read_text().split()[1])*os.sysconf('SC_PAGE_SIZE')
 
 

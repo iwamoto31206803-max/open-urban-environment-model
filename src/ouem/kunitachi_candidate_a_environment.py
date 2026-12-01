@@ -1,6 +1,7 @@
-"""Finite-domain CPU B1/B2 evaluation of the saved Kunitachi Candidate A scene."""
+"""Finite-domain CPU B1/B2 evaluation of pinned Kunitachi scenes."""
 
 import argparse
+from dataclasses import dataclass
 import json
 from pathlib import Path
 import subprocess
@@ -14,7 +15,7 @@ from ouem import b2_gvi as b2, candidate_b_solar as solar
 from ouem.candidate_b_canopy_run import restore_segments
 from ouem.consumers.source_h_standard import Watch
 from ouem.komae_integration import voxcity_provenance
-from ouem.kunitachi_candidate_a import DOMAIN, TARGET
+from ouem.kunitachi_candidate_a import DOMAIN, TARGET, render_scene_preview
 from ouem.native.building.source_h_geometry import require
 from ouem.real_komae_solar import AZIMUTH, DNI, ELEVATION
 from ouem.real_komae_source_h import digest, write
@@ -28,6 +29,29 @@ PINS = {
     "building_segments.json": "380fb8725b00f42c088c6ddf29de4e465e493a07d3509eb1577f2d761414eabf",
 }
 SUN = dict(solar.SETTINGS, azimuth_true_deg=AZIMUTH, elevation_deg=ELEVATION, dni_W_m2=DNI)
+
+
+@dataclass(frozen=True)
+class Scene:
+    name: str
+    schema: str
+    domain: tuple
+    target: tuple
+    roi: tuple
+    shape: tuple
+    d0: float
+    pins: dict
+
+
+CANDIDATE_A = Scene("Candidate A", "ouem-kunitachi-candidate-a/v0.1", DOMAIN, TARGET, ROI, SHAPE, D0, PINS)
+CANDIDATE_C = Scene("Candidate C", "ouem-mixed-lod-canopy-scene/v0.1",
+    (-35258, -33769, -34715, -33194), (-35244, -33736, -34732, -33224),
+    (-35164, -33656, -34812, -33304), (575, 543, 53), 72.6709976196289, {
+        "manifest.json": "d5e8420028e4358a29200ae7705b86cf20b74cc939a07064e4af2e572c704516",
+        "model.npz": "26350e99c0b454d6b6a0b207f436f29ff17eba090dfb925e2d85d88611430d4f",
+        "building_segments.json": "273aca7d27f2d9862f527d711aa00359a0d0fc94d8edcf8d0940822bdd25fe7c",
+        "scene_points.gpkg": "216578bafbfb23a09f66f4b7e40818cc3e26040a4424eeacba0522021e688cb7",
+    })
 
 
 def within(x, y, bounds):
@@ -55,29 +79,36 @@ def actual_affine(grid, arrays):
     return affine
 
 
-def bind(root):
+def bind(root, scene=CANDIDATE_A):
     watch = Watch(root)
-    manifest = watch.capture("manifest", "manifest.json", PINS["manifest.json"], json_data=True)
-    require(manifest["schema"] == "ouem-kunitachi-candidate-a/v0.1" and manifest["status"] == "COMPLETED",
-            "Candidate A", "completed integrated manifest required")
-    for name in ("model.npz", "building_segments.json"):
-        require(manifest["outputs"][name] == PINS[name], name, "saved identity differs")
-    path = watch.capture("model", "model.npz", PINS["model.npz"])
-    saved_segments = watch.capture("segments", "building_segments.json", PINS["building_segments.json"], json_data=True)
+    manifest = watch.capture("manifest", "manifest.json", scene.pins["manifest.json"], json_data=True)
+    require(manifest["schema"] == scene.schema and manifest["status"] == "COMPLETED",
+            scene.name, "completed integrated manifest required")
+    for name, sha in scene.pins.items():
+        if name != "manifest.json":
+            require(manifest["outputs"][name] == sha, name, "saved identity differs")
+    path = watch.capture("model", "model.npz", scene.pins["model.npz"])
+    # This pinned Candidate C file exceeds Watch's general JSON buffering limit.
+    segments_path = watch.capture("segments", "building_segments.json", scene.pins["building_segments.json"])
+    with segments_path.open(encoding="utf-8") as stream:
+        saved_segments = json.load(stream)
+    if "scene_points.gpkg" in scene.pins:
+        watch.capture("scene_points", "scene_points.gpkg", scene.pins["scene_points.gpkg"])
     with np.load(path, allow_pickle=False) as model:
         arrays = {key: model[key] for key in (
             "current", "no_canopy", "tree", "relative_top", "relative_bottom", "building_ids", "building_heights",
             "ground_indices", "terrain_H", "effective_ground_H", "effective_dem", "centre_x", "centre_y",
             "centre_lon", "centre_lat", "roi_mask")}
     grid = manifest["grid"]
-    require(tuple(grid["shape"]) == arrays["current"].shape == SHAPE and grid["rectangle_crs"] == "EPSG:4326"
+    require(tuple(grid["shape"]) == arrays["current"].shape == scene.shape and grid["rectangle_crs"] == "EPSG:4326"
             and grid["projected_reference_crs"] == "EPSG:6677" and grid["layout"] == "uv_m/SOUTH_UP"
-            and tuple(grid["projected_domain_bounds"]) == DOMAIN and tuple(grid["projected_evaluation_ROI_bounds"]) == TARGET
-            and grid["nominal_voxel_size_m"] == 1. and grid["D0_effective_H_m"] == D0, "grid", "unexpected saved scene")
+            and tuple(grid["projected_domain_bounds"]) == scene.domain
+            and tuple(grid["projected_evaluation_ROI_bounds"]) == scene.target
+            and grid["nominal_voxel_size_m"] == 1. and grid["D0_effective_H_m"] == scene.d0, "grid", "unexpected saved scene")
     require(arrays["tree"].dtype == bool and np.array_equal(arrays["tree"], arrays["current"] == -2),
             "TREE", "saved tree mask differs")
     ids = arrays["building_ids"]
-    require(saved_segments["shape"] == list(ids.shape) == list(SHAPE[:2]), "segments", "incorrect grid shape")
+    require(saved_segments["shape"] == list(ids.shape) == list(scene.shape[:2]), "segments", "incorrect grid shape")
     rows = [[[] for _ in range(ids.shape[1])] for _ in range(ids.shape[0])]
     for row in saved_segments["cells"]:
         i, j = row["i"], row["j"]
@@ -87,6 +118,7 @@ def bind(root):
         rows[i][j] = row["segments"]
     fields = {key: arrays[key] for key in ("building_ids", "building_heights", "effective_dem")}
     fields["building_segments"] = restore_segments(rows, ids.shape, ids)
+    watch.unchanged()
     return watch, grid, arrays, fields
 
 
@@ -109,7 +141,8 @@ def directional_support(grid, valid, roi):
     supported = considered & (exit_m >= needed)
     return supported, np.where(valid, exit_m, np.nan), dict(
         ray_direction=direction.tolist(), required_m=float(needed), minimum_roi_exit_m=float(exit_m[considered].min()),
-        considered=int(considered.sum()), outside_support=int((considered & ~supported).sum()),
+        roi_cells=int(roi.sum()), considered=int(considered.sum()), supported=int(supported.sum()),
+        outside_support=int((considered & ~supported).sum()),
         scope="finite saved voxel box only; exterior and omitted occluders unverified")
 
 
@@ -124,7 +157,42 @@ def summary(values, region, valid, origin, *, threshold=0.):
     return result
 
 
-def export(out, fields, affine):
+def diagnose_ground(model):
+    raw, effective, ids = (model[key] for key in ("terrain_H", "effective_ground_H", "building_ids"))
+    require(np.isfinite(raw).all() and np.isfinite(effective).all() and (ids >= 0).all(),
+            "ground", "nonfinite ground or invalid owner")
+    delta = effective - raw
+    counts = np.bincount(ids.ravel())
+    sums = np.bincount(ids.ravel(), weights=raw.ravel())
+    means = np.divide(sums, counts, out=np.zeros_like(sums), where=counts > 0)
+    residual = np.abs(effective[ids > 0] - means[ids[ids > 0]])
+    nonbuilding_changes = int(np.count_nonzero(delta[ids == 0]))
+    bands = {}
+    for threshold in (1, 2, 5):
+        mask = np.abs(delta) > threshold
+        x, y = model["centre_x"][mask], model["centre_y"][mask]
+        owners, n = np.unique(ids[mask], return_counts=True)
+        bands[str(threshold)] = dict(cells=int(mask.sum()), target=int((mask & model["roi_mask"]).sum()),
+            negative=int((delta < -threshold).sum()), positive=int((delta > threshold).sum()),
+            xy_bounds=[float(x.min()), float(y.min()), float(x.max()), float(y.max())] if x.size else None,
+            owners={str(o): int(c) for o,c in zip(owners,n,strict=True)})
+    points = {}
+    for label, index in (("minimum", delta.argmin()), ("maximum", delta.argmax())):
+        i, j = np.unravel_index(index, delta.shape)
+        owner = ids[i, j]
+        group = ids == owner
+        near = raw[max(0, i-1):i+2, max(0, j-1):j+2]
+        points[label] = dict(index=[int(i), int(j)], xy=[float(model[k][i,j]) for k in ("centre_x", "centre_y")],
+            owner=int(owner), raw_H_m=float(raw[i,j]), effective_H_m=float(effective[i,j]), delta_m=float(delta[i,j]),
+            owner_cells=int(group.sum()), owner_raw_H=b2.distribution(raw[group]), nearby_raw_H=b2.distribution(near))
+    error = float(residual.max(initial=0))
+    return dict(status="PASS" if not nonbuilding_changes and error <= 1e-10 else "BLOCKED",
+        effective_minus_raw_m=b2.distribution(delta), nonbuilding_changes=nonbuilding_changes,
+        owner_mean_max_residual_m=error, absolute_threshold_m=bands, extrema=points,
+        scope="Saved actual-centre samples and engine ownership only; thresholds are descriptive")
+
+
+def export(out, fields, affine, *, name="Candidate A", contrast=False):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -150,26 +218,35 @@ def export(out, fields, affine):
             ax.contour(roi, levels=[.5], colors="cyan", linewidths=.85)
             fig.colorbar(im, ax=ax, label=units, shrink=.8)
         ax.set(title=title, xlabel="Engine v (eastward)", ylabel="Engine u (northward)")
-    fig.suptitle("Kunitachi Candidate A | finite saved domain\nCyan: report ROI · Gray: excluded observer")
+    fig.suptitle(f"Kunitachi {name} | finite saved domain\nCyan: report ROI · Gray: excluded observer")
     fig.savefig(out/"environment.png", dpi=145)
     plt.close(fig)
+    if contrast and "b2_current" in fields:
+        fig, ax = plt.subplots(figsize=(7, 7), constrained_layout=True)
+        palette = plt.get_cmap("YlGn").with_extremes(bad="#d2d4d6", over="#163b1c")
+        image = ax.imshow(fields["b2_current"], origin="lower", interpolation="nearest", vmin=0, vmax=.3, cmap=palette)
+        ax.contour(roi, levels=[.5], colors="cyan", linewidths=.85)
+        ax.set(title=f"{name} B2 · display contrast 0–0.3", xlabel="Engine v", ylabel="Engine u")
+        fig.colorbar(image, ax=ax, extend="max", label="Weighted first-TREE index")
+        fig.savefig(out/"b2_contrast.png", dpi=145)
+        plt.close(fig)
 
 
-def run(source, output):
+def run(source, output, scene=CANDIDATE_A):
     started = time.perf_counter()
-    watch, grid, model, fields = bind(source)
+    watch, grid, model, fields = bind(source, scene)
     engine = voxcity_provenance()
     require(engine["verified"], "VoxCity", "pinned installation required")
     affine = actual_affine(grid, model)
     x, y = model["centre_x"], model["centre_y"]
-    roi = within(x, y, ROI)
-    require(np.array_equal(model["roi_mask"], within(x, y, TARGET)) and roi.any()
-            and (model["roi_mask"] | ~roi).all() and within(x, y, DOMAIN).all(), "ROI", "saved extent mapping differs")
+    roi = within(x, y, scene.roi)
+    require(np.array_equal(model["roi_mask"], within(x, y, scene.target)) and roi.any()
+            and (model["roi_mask"] | ~roi).all() and within(x, y, scene.domain).all(), "ROI", "saved extent mapping differs")
     current, control = model["current"], model["no_canopy"]
-    observer = solar.common_observers(current, control, fields["building_ids"], np.stack((x,y), axis=-1), D0)
+    observer = solar.common_observers(current, control, fields["building_ids"], np.stack((x,y), axis=-1), scene.d0)
     valid, origin = observer["observer_valid"], observer["origin_class_current"]
     require(np.array_equal(observer["surface_index"]+1, model["ground_indices"])
-            and np.allclose(model["effective_ground_H"]-D0, model["effective_dem"], rtol=0, atol=1e-10),
+            and np.allclose(model["effective_ground_H"]-scene.d0, model["effective_dem"], rtol=0, atol=1e-10),
             "observer", "saved ground indices or D0 differ")
     support, distance, boundary = directional_support(grid, valid, roi)
     z = observer["observer_xyz"][..., 2]
@@ -179,6 +256,11 @@ def run(source, output):
     out = Path(output).resolve()
     require(not out.is_relative_to(watch.root), "output", "use a fresh directory outside saved inputs")
     out.mkdir()
+    ground = None
+    if scene == CANDIDATE_C:
+        ground = diagnose_ground(model)
+        write(out/"ground_diagnostic.json", ground)
+        require(ground["status"] == "PASS", "ground", "saved owner mean or nonbuilding heights do not reconcile")
     results = {}
     domain = np.ones(valid.shape, bool)
     stage = time.perf_counter()
@@ -190,9 +272,11 @@ def run(source, output):
         require(((bare <= tol) | (np.abs(bare-qa["flat_horizontal_W_m2"]) <= tol)).all(),
                 "B1", "TREE-free result differs from opaque-or-unobstructed control")
         arrays.update({"b1_"+key: val for key, val in vals.items()})
+        scopes = (("domain", domain), ("roi", roi & (~valid | support))) if scene == CANDIDATE_A else (
+            ("domain", domain), ("roi_all", roi), ("roi_supported", support))
         results["B1"] = dict(status="COMPLETED", settings=SUN, qa=qa, support=boundary,
             stats={name: {key: summary(val, region, valid, origin, threshold=tol) for key,val in vals.items()}
-                   for name,region in (("domain", domain), ("roi", roi & (~valid | support)))},
+                   for name,region in scopes},
             wall_seconds=time.perf_counter()-stage, working_set_end_bytes=b2.memory_bytes())
     except (ValueError, RuntimeError, OSError) as exc:
         results["B1"] = dict(status="BLOCKED", error=str(exc), support=boundary)
@@ -211,13 +295,21 @@ def run(source, output):
     with np.load(out/"environment.npz", allow_pickle=False) as saved:
         require(set(saved.files) == set(arrays) and all(saved[k].dtype == v.dtype
                 and np.array_equal(saved[k], v, equal_nan=True) for k,v in arrays.items()), "output", "NPZ readback differs")
-    export(out, arrays, affine)
+    export(out, arrays, affine, name=scene.name, contrast=scene == CANDIDATE_C)
+    preview = None
+    if scene == CANDIDATE_C:
+        try:
+            render_scene_preview(out/"scene_exterior.png", model, grid, title="Kunitachi Candidate C", building_sides=True)
+            preview = "exposed horizontal building sides plus column tops; display-only thinning of side samples"
+        except (ValueError, RuntimeError, OSError) as exc:
+            preview = f"BLOCKED: {exc}"
     watch.unchanged()
     repo = Path(__file__).resolve().parents[2]
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
     complete = all(r["status"] == "COMPLETED" for r in results.values())
     report = dict(status="COMPLETED" if complete else "BLOCKED", profile="finite-domain-only", grid=grid,
-        report_roi=list(ROI), report_cells=int(roi.sum()), geotiff_affine=list(affine)[:6], metrics=results,
+        scene=scene.name, report_roi=list(scene.roi), report_cells=int(roi.sum()), geotiff_affine=list(affine)[:6],
+        metrics=results, preview=preview, peak_working_set_bytes=b2.memory_bytes(peak=True),
         observations={name: {key: summary(arrays[key], region, valid, origin)
             for key in ("observer_above_raw_m", "observer_above_effective_m")}
             for name,region in (("domain", domain), ("roi", roi))}, inputs=watch.identities, engine=engine,
@@ -235,8 +327,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--candidate", choices=("A", "C"), default="A")
     args = parser.parse_args()
-    result = run(args.source, args.output)
+    result = run(args.source, args.output, {"A": CANDIDATE_A, "C": CANDIDATE_C}[args.candidate])
     print(json.dumps({"status": result["status"], "metrics": {k:v["status"] for k,v in result["metrics"].items()}}))
     return 0 if result["status"] == "COMPLETED" else 1
 
