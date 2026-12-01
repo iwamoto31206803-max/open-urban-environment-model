@@ -18,7 +18,9 @@ The [Canopy Current State](docs/status/CANOPY_CURRENT_STATE.md) links the
 The [Kunitachi Candidate A closeout](docs/experiments/real_komae_source_h/M4_KUNITACHI_CANDIDATE_A_INTEGRATION.md#m4-stage-1-限定技術終了記録)
 records the approved M4 Stage 1 technical result for the integrated Building,
 Terrain and Canopy model. The [Kunitachi Candidate C record](docs/experiments/real_komae_source_h/M4_KUNITACHI_CANDIDATE_C_PREPARATION.md)
-reports the Stage 3 finite-domain CPU evaluation, GIS outputs and proposed 2 km next step.
+records the approved Stage 3 finite-domain CPU evaluation and GIS result. The
+[Stage 4 source review](docs/planning/OUEM_Kunitachi_Data_Source_Preflight_v0.1.md#10-stage-4-自治体横断の取得準備)
+lists the planned 2 km cross-municipality inputs and acquisition decisions.
 
 ## Roadmap M1 Stage 1 historical checkpoint — 2026-11-19
 

@@ -388,3 +388,56 @@ print('AOI outside municipality m2', aoi.difference(polygons[0]).area)
 今回このレシピをローカル再実行し、DEM 35 / 16,000,000有効、CHM 4,261,587有効、
 共通中心4,261,587、LOD2 299+8、市外1,347,566.41m²を再確認した。
 Shapely `ops.transform` のDeprecationWarningが出るが、依存・既存コードは変更していない。
+
+## 10. Stage 4 自治体横断の取得準備
+
+**2026-12-01 JST、基点 `19e9fa2f54be1e8444020faa5e80168ee27f7c8f`。** 候補Cの限定技術終了承認を受け、2 km級の実証を準備する。今回の取得は公式カタログ・行政界・メタデータとZIP索引の小さな照会に限定。CityGML本体、辞書ZIP、全市アーカイブの取得、モデル生成、B1/B2、正式受入は未実施。[Issue #240](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/240)
+
+### 対象・処理域・報告域
+
+基準の物理対象はEPSG:6677 `[-36000,-34700,-34000,-32700]`（2,000×2,000 m）。処理域候補は100 m外側の `[-36100,-34800,-33900,-32600]`（2,200×2,200 m）。公式の2025関連データの行政界線を閉合面へ変換し、EPSG:6677で矩形と交差させた。隙間・重複は数値丸めの範囲で0。市境は集計用で、建物・地盤・遮蔽をそこで切らない。隣接候補の日野市はどちらの処理候補にも正面積で交差しなかった。
+
+| 自治体 | 基準対象内 m²（割合） | +100 m内 m² | 2025/spec 5.0 Buildingカタログ | 市全体ZIP HEAD bytes／辞書ZIP HEAD bytes |
+| --- | ---: | ---: | --- | ---: |
+| 国立 `13215` | 2,652,434（66.3108%） | 2,998,570 | [17件](https://api.plateauview.mlit.go.jp/datacatalog/citygml/13215?types=bldg) | 210,698,074／807,753 |
+| 国分寺 `13214` | 1,196,651（29.9163%） | 1,567,930 | [21件](https://api.plateauview.mlit.go.jp/datacatalog/citygml/13214?types=bldg) | 259,057,249／807,753 |
+| 府中 `13206` | 150,575（3.7644%） | 257,470 | [44件](https://api.plateauview.mlit.go.jp/datacatalog/citygml/13206?types=bldg) | 551,673,159／805,401 |
+| 立川 `13202` | 340（0.0085%） | 16,030 | [40件](https://api.plateauview.mlit.go.jp/datacatalog/citygml/13202?types=bldg) | 790,468,377／742,486 |
+
+まず基準矩形全体を評価候補とし、有効・支持不足・未確認のマスクを重ね、市別集計を追加する。+100 mは保存ラスタの被覆を確認できた**処理域候補**。Building全形状の支持を実データで確定してから最終処理域を決める。B1の真方位135°・高度35°では、仮の53～80層なら水平約76～114 mが目安。実際のNz、方位と格子軸、XY間隔、実観測点で太陽方向の出口距離を検証し、支持を満たす点の集計と不足点を明示する。B2の全方位には有限域の制約があり、100 mを十分条件にしない。隣接データが不足する場合に限り、市境と矩形端から100 m内側の約2.025 km²を診断候補として再レビューする。域外の未知は不在として扱わず、未知域を経由するB1を支持済みに数えない。B2は外部支持を確認できない有限域の参考値として扱う。
+
+### PLATEAUの取得一覧と共有memberの根拠
+
+公式一覧APIとG空間側metadataは上表の4市で**2025/spec 5.0**。製品メタデータはJGD2011の緯度・経度とT.P.のHを宣言し、対象member名は `6697`。実XMLのSRS・軸・Hは取得後に確認する。4市ともCKANは `license_id=plateau`。公開成果には自治体・データセット・版と加工を明記し、個別注記を確認する。[国立](https://www.geospatial.jp/ckan/dataset/plateau-13215-kunitachi-shi-2025) [国分寺](https://www.geospatial.jp/ckan/dataset/plateau-13214-kokubunji-shi-2025) [府中](https://www.geospatial.jp/ckan/dataset/plateau-13206-fuchu-shi-2025) [立川](https://www.geospatial.jp/ckan/dataset/plateau-13202-tachikawa-shi-2025) [配信API](https://docs.plateauview.mlit.go.jp/datasets/citygml/) [利用条件](https://www.mlit.go.jp/plateau/site-policy/)
+
+3次メッシュの正面積交差を照合すると、基準・+100 mともに候補は**同じ9コード**。市別カタログを積むと18行あるが、該当する重複はHEADの弱いETagが一致し、4市の公式ZIP中央ディレクトリで同名memberの展開バイト数とCRC-32が一致した。ZIP索引だけをHTTP 206で読み、GML本文は未取得。API `fileSize` に差がある例として、`53394344`は国立31,346,190／立川30,474,794 bytesだが、ZIP索引は両方30,812,596 bytes・CRC `d6030d50`。キャッシュ済み`53394345`の実バイトも両市索引と一致し、保存Rawの`uro:city`は国分寺2,822件・国立319件。配布先の市名だけからデータを市境内と解釈しない。未取得7件の暗号学的同一性と建物の完全性は未確認。
+
+| 優先 | メッシュ（国立配布の個別URL） | 矩形に正面積で交差する市のカタログ | API bytes | ZIP索引の展開 bytes／CRC-32 | LoD2件数（API、メッシュ全体） |
+| --- | --- | --- | ---: | --- | ---: |
+| 再利用 | `53394335` | 国立 | 43,329,893 | 43,330,011／`1b53e357` | 299 |
+| 再利用 | `53394345` | 国立・国分寺 | 41,402,585 | 41,402,459／`b4fc7fef` | 8 |
+| 1 | [53394336](https://assets.cms.plateau.reearth.io/assets/0a/a234cd-ac3a-4b53-aedc-3beebe457341/13215_kunitachi-shi_pref_2025_citygml_1_op/udx/bldg/53394336_bldg_6697_op.gml) | 国立・国分寺・府中 | 50,223,412 | 49,367,833／`661c15c3` | 0 |
+| 1 | [53394325](https://assets.cms.plateau.reearth.io/assets/0a/a234cd-ac3a-4b53-aedc-3beebe457341/13215_kunitachi-shi_pref_2025_citygml_1_op/udx/bldg/53394325_bldg_6697_op.gml) | 国立 | 33,752,628 | 33,179,205／`4867020b` | 0 |
+| 1 | [53394326](https://assets.cms.plateau.reearth.io/assets/0a/a234cd-ac3a-4b53-aedc-3beebe457341/13215_kunitachi-shi_pref_2025_citygml_1_op/udx/bldg/53394326_bldg_6697_op.gml) | 国立・府中 | 43,465,063 | 42,725,438／`830cf2dc` | 0 |
+| 1 | [53394346](https://assets.cms.plateau.reearth.io/assets/0a/a234cd-ac3a-4b53-aedc-3beebe457341/13215_kunitachi-shi_pref_2025_citygml_1_op/udx/bldg/53394346_bldg_6697_op.gml) | 国分寺 | 50,258,434 | 49,403,686／`55d4bed3` | 0 |
+| 2 | [53394334](https://assets.cms.plateau.reearth.io/assets/0a/a234cd-ac3a-4b53-aedc-3beebe457341/13215_kunitachi-shi_pref_2025_citygml_1_op/udx/bldg/53394334_bldg_6697_op.gml) | 国立 | 51,241,517 | 51,241,517／`70b39952` | 0 |
+| 2 | [53394324](https://assets.cms.plateau.reearth.io/assets/0a/a234cd-ac3a-4b53-aedc-3beebe457341/13215_kunitachi-shi_pref_2025_citygml_1_op/udx/bldg/53394324_bldg_6697_op.gml) | 国立 | 33,141,127 | 32,578,203／`a92df06a` | 0 |
+| 2 | [53394344](https://assets.cms.plateau.reearth.io/assets/0a/a234cd-ac3a-4b53-aedc-3beebe457341/13215_kunitachi-shi_pref_2025_citygml_1_op/udx/bldg/53394344_bldg_6697_op.gml) | 国立・国分寺・立川 | 31,346,190 | 30,812,596／`d6030d50` | 0 |
+
+優先1は主な市境・大きな矩形交差を含む先行QA、優先2も全域実行に必要。未取得7件はAPI計 **293,428,371 bytes**、同じ7件のZIP索引の展開計 **289,308,478 bytes**。直接配信HEADに`Content-Length`が無いため、実転送量は未確認。市別の追加候補を別々に取得すると基準交差だけで13件・540,563,827 API bytes。推奨は国立配布を代表として7件を各1回取得し、受信時にSHA-256を固定し、ZIP索引の長さ・CRCと照合する方式。同名を推測で除外せず、相違時は配布の違いを調べる。全市ZIPは4市計1,811,896,859 bytes。国立ZIP単独は約211 MBと個別GMLより小さいが無関係な地物・保存済みmemberも含む。個別URLが使えない場合のレビュー候補として、既存ZIP selectorで必要memberだけ展開する方法を保持する。矩形の外のmemberから入る形状は未確認。完全形状の包絡と配布索引を見て、必要性が明確な周辺memberだけを追加選定する。
+
+保存Raw 2件は§7のSHA-256と公式ZIP索引のCRCに一致。取得receipt `75834a2f29feb995058eff13181588771b6cffbf9ef3a7468adfc7560cbe3fa0` と、既存25件＋追加4件の公式辞書（計482,928 bytes、`data/work/m4-candidate-c-236/codelists/`、receipt `e048ecd4a7d01d81585e8589b4fb81cbda63aa280480d52758cb9a705ad00242`）を再利用できる。新7件の実`codeSpace`を調べ、既存辞書と対応しない参照があれば公式版の差分のみ取得候補にする。同名・同サイズのみで他配布の辞書を流用しない。元GMLの保存場所は§7。候補CのConsumer出力は旧範囲であり、選択集合が異なるmemberは必要な段階だけ再実行する。
+
+### 保存Terrain・CHMの利用可能性
+
+0.5 mの保存東京都多摩DEMは基準35枚・16,000,000セルの既存QA全有効。+100 mは保存56枚の格子窓を読み、19,360,000セルすべて有効・有限、矩形の隙間なしを確認した。取得receipt SHAは§7と同じ。Meta CHMv2の保存cropは基準矩形内のnative中心4,261,587点が有効。+100 mはcrop外に出るが保存元COG `1330021122` 内に入り、矩形内のnative中心5,156,531点の欠測・負値・非有限0。元COG、crop、取得記録は§7のSHAと一致。2 kmのモザイク、拡張crop、実エンジン中心のDEM/CHMサンプリングは未生成。整数エッジ、実セル中心、マスクと格子位置を最終領域で照合し、欠測時は停止して範囲を明示する。元DEMの継ぎ目3.668 m差の成因、T.P.の実現・時点、CHM推定地盤との一致は未解決。補正は加えない。
+
+### 最小の次工程と実行見積り
+
+1. **取得と適格性確認を一つの作業へ。** 7件を1回ずつ取得し、ZIP索引・来歴、実SRS/H、全ファイルのXML ID・参照、辞書、正式なmember別のLoD1/LoD2選択を照合。全対象の実形状支持、重複と越境、追加周辺memberの要否を確定する。市境では切らず、一棟一owner。共有ファイルは取得元・他配布索引の対応を保存して1回だけ入力する。異なるバイト列で同一ID、実体不明の跨member xref、根拠のない鉛直変換は停止対象。9件を同じ公式配布から束ねられれば、[同一releaseの現行結合](../../src/ouem/mixed_lod_members.py)を維持する。真正な別releaseが必須と確認された場合のみ、同じCRS/Hと意味を明示的に検証したrelease一覧、元配布＋member識別、ID・重複の明示チェックを別途レビューする。
+2. **前提成立後にまとめて生成。** [モザイク](../../src/ouem/tama_dem_mosaic.py)と[由来付きTerrain](../../src/ouem/derived_tama_terrain.py)で0.5 m元値・マスク・逆引きを保ち、出力SHAの個別判断後に既存Envelopeへ接続する。候補Cで成立した[統合ランナー](../../src/ouem/mixed_lod_canopy_scene.py)と[保存シーンの評価](../../src/ouem/kunitachi_candidate_a_environment.py)を使用し、確定した域・証拠・入力ピンを設定化する。実形状・元標高値と建物Hの保存、受入とCR=0.60の用途限定根拠を保つ。新規契約は不要。GISは回転付き指標・マスクGeoTIFFと間引き外面PNGを基本にし、全占有PointZは任意とする。PointZを出さないシーンの評価ではモデル・segments・manifestだけを実際に照合する。形状支持・地盤・観測点・放射方向を初回処理で監査し、再実行の代わりに保存成果の再読込を使う。
+3. **資源は取得後に見直す。** 候補Cは環境評価57.85秒、B2 37.02秒（2スレッド）、全体peak 872.4 MiB、統合＋GIS 85.4秒（統合peak未計測）。仮の53～80層のint8 1配列は4.00M列で212～320 MB、+100 mの4.84M列で257～387 MB。Current・対照・TREEの3配列だけで約0.64～0.96 GB／0.77～1.16 GB。float64の水平1面は32／38.7 MB。64-bit Pythonで各列に空listと参照を1つ持つだけでも概算256／310 MBで、実segments・auditコピー・JSON・GISは別。XY比例の目安ではbase／+100 mでsegments約0.32／0.39 GB、全PointZ約4.5／5.5 GB。候補Cと同じ非建物率ならB2は約61／74億方向、単純比例約8／10分。レイ長・早期終了・JITを含むため時間・ピークの保証はできない。今回のWindowsで空きディスク約810 GiB、物理RAM約27.7 GiB（調査時利用可能約15.3 GiB）。入力取得後に実Nz、占有・配列数と空き容量からCPU実行可否を決め、初回にpeakを記録する。制約が見つかったときだけ段階保存・メモリ削減を検討し、GVIの視線を途中で切る分割は同じ指標とみなさない。
+
+候補Cの観測点は地盤上2.001～3.000 m。局所的な所有棟別平均の差、光学仮定、外部遮蔽物、B2有限域を引き継ぐ。今回の判断は実行準備であり、科学的妥当性・正式受入は `NOT_VERIFIED`、`terrain_integration_ready=false`。次にレビューする対象は、上表の7件、100 m処理域候補、追加memberおよび未知被覆が見つかった場合の扱い。
+
+ローカル監査証拠は `data/work/m4-stage4-readiness-240/`。`catalogue-receipts.json` と `ancillary-receipts.json` に公式URL・取得日時・応答SHA、`zip-directory-receipts.json` に取得範囲・索引SHAとCRC、`member-heads.json` に各URL・ETag、`building-coverage.json` と `raster-readiness.json` に被覆・保存ラスタの診断を記録。元データと既存の実験出力を保持し、実行コード・契約に変更がないためローカルpytestは省略した。

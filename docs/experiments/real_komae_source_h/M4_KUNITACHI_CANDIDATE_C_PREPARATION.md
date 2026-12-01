@@ -84,6 +84,8 @@ Windowsの関連pytestは100件PASS（Rasterioの非推奨警告90件）。最�
 
 ## #238 保存モデルの環境評価とStage 3終了案
 
+**Stage 3 限定技術終了承認（2026-12-01 JST）。** オーナーは候補Cの複数member・複数タイル入力統合、保存モデルのB1/B2・GISまでを承認した。PR #239マージ `19e9fa2f54be1e8444020faa5e80168ee27f7c8f`、Windows／Ubuntu CI PASS。以下の数値と未検証事項は当時の記録。2 kmの方針は行政界を越える処理を優先する[Stage 4準備調査](../../planning/OUEM_Kunitachi_Data_Source_Preflight_v0.1.md#10-stage-4-自治体横断の取得準備)へ引き継ぐ。[オーナー承認](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/240) [環境評価のCI](https://github.com/iwamoto31206803-max/open-urban-environment-model/actions/runs/46557206706)
+
 [承認範囲](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/238)に従い、`20477e94b560bb62c8e2ae933d954ae339fd345a` を基点にWindowsのOUEM venv、Python 3.11.9、固定VoxCity 1.7.0 CPUで1回実行。上記モデル・manifest・PointZと、segments `273aca7d27f2d9862f527d711aa00359a0d0fc94d8edcf8d0940822bdd25fe7c` を照合し、実中心、D0、格子の回転・登録、建物除外、Current／No-Canopyの全ボクセル差を再利用した。
 
 **実効地盤診断 PASS。** 実効地盤−元DEMは −6.195～+1.879 m。絶対差が1／2／5 mを超えたのは1,176／513／466セル。1 m超はowner 298・555・616の3棟、5 m超は298・616の2棟。5 m超の範囲は約X −34978.5～−34950.5 m、Y −33306.5～−33286.5 m。全ownerの保存値は所有セルの元DEM平均と一致し、非建物198,354セルの地盤変更は0。
