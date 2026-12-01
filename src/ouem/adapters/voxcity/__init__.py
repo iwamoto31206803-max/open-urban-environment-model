@@ -248,6 +248,22 @@ def _geometry_counts(geometry: Any) -> dict[str, int]:
 _FOOTPRINT_ROUNDTRIP_M = 1e-7
 
 
+def projected_area_for_comparison(geometry):
+    """Canonical area set for a numerical overlap introduced by inverse XY transform."""
+    from shapely import union_all
+
+    if geometry.is_valid:
+        return geometry, None
+    if geometry.geom_type != "MultiPolygon" or not all(p.is_valid and p.area > 0 for p in geometry.geoms):
+        raise VoxCityAdapterError("invalid inverse-transformed polygon parts")
+    combined = union_all(geometry.geoms)
+    overlap = max(0., math.fsum(p.area for p in geometry.geoms) - combined.area)
+    if (combined.geom_type not in {"Polygon", "MultiPolygon"} or combined.is_empty or not combined.is_valid
+            or not math.isfinite(overlap) or overlap > geometry.length * _FOOTPRINT_ROUNDTRIP_M):
+        raise VoxCityAdapterError("inverse-transformed parts exceed numerical overlap budget")
+    return combined, overlap
+
+
 def _numerical_polygon(candidate, reference):
     """Keep all area parts and audit any discarded point/line residuals."""
     import geopandas as gpd
@@ -334,6 +350,12 @@ def _repair_post_crs(buildings: Any, footprints: dict[str, tuple[Any, dict[str, 
         if before.is_valid:
             continue
         before_m, after_m = gpd.GeoSeries([before, candidate], crs=4326).to_crs(6677)
+        comparison_overlap = None
+        if experimental_numerical:
+            try:
+                after_m, comparison_overlap = projected_area_for_comparison(after_m)
+            except VoxCityAdapterError as exc:
+                raise VoxCityAdapterError(f"building {row.ouem_id}: {exc}") from exc
         if (not reference.is_valid or reference.is_empty or not after_m.is_valid
                 or not np.isfinite(get_coordinates(after_m)).all()
                 or not all(math.isfinite(value) for value in
@@ -383,7 +405,8 @@ def _repair_post_crs(buildings: Any, footprints: dict[str, tuple[Any, dict[str, 
                 raise VoxCityAdapterError(f"building {row.ouem_id} repair exceeds projected numerical shape budget")
             diagnostics[row.ouem_id]["numerical_repair"] = dict(
                 distance_budget_m=tolerance, area_budget_m2=area_budget,
-                boundary_hausdorff_m=boundary_delta, discarded=discarded)
+                boundary_hausdorff_m=boundary_delta, discarded=discarded,
+                projected_comparison_overlap_m2=comparison_overlap)
     if not diagnostics:
         return buildings, diagnostics
     repaired = buildings.set_geometry(gpd.GeoSeries(

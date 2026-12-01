@@ -126,6 +126,26 @@ def verify(chain, pinned=None):
     return consumer.run(path,pinned or consumer.digest(path),root,out,bounds=bounds)
 
 
+def test_member_rebind_checks_final_population_and_duplicates(chain):
+    from ouem.mixed_lod_members import load_members
+
+    receipt = verify(chain)
+    _, bounds, root, out = chain
+    ref = out/"receipt.json"
+    pins = [(ref.relative_to(root).as_posix(), consumer.digest(ref))]
+    old = tuple(bounds)
+    wider = (*old[:3], old[3]+1)
+    features, ids, records, members = load_members(consumer.Watch(root), pins, wider, old)
+    assert ids == set(features) == set(receipt["validation"]["matched_ids"])
+    assert all(r["member"] == members[0]["member"] for r in records.values())
+    assert members[0]["original_bounds"] == list(old) and members[0]["final_bounds"] == list(wider)
+    with pytest.raises(ValueError, match="duplicate source member"):
+        load_members(consumer.Watch(root), pins*2, wider, old)
+    smaller = (old[0], old[1], old[2], old[1]+1)
+    with pytest.raises(ValueError, match="final-domain IDs differ"):
+        load_members(consumer.Watch(root), pins, smaller, smaller)
+
+
 def test_direct_gml_and_dictionaries_through_consumer(inputs, monkeypatch, tmp_path):
     from ouem.standardize.building import mixed_lod as standard
     from test_mixed_lod_converter_bridge import MEMBER, RELEASE

@@ -1,0 +1,32 @@
+{
+  "domain": [
+    -35258,
+    -33769,
+    -34715,
+    -33194
+  ],
+  "target": [
+    -35244,
+    -33736,
+    -34732,
+    -33224
+  ],
+  "readiness": [
+    "data/work/m4-candidate-c-full-readiness-234.json",
+    "00ebb49076a7742d77da12883c5abf867a5cbd9260a9f36efadcb6e3ea1a3e20"
+  ],
+  "envelope": [
+    "data/work/m4-candidate-c-236/envelope/height_envelope_manifest.json",
+    "405dfc1e8755f3ca15da5025687c4e01593cf77127e7ac3e6f671fbe737a23e3"
+  ],
+  "member_receipts": [
+    [
+      "data/work/m4-candidate-c-building-234/consumer/receipt.json",
+      "99139fb9d38974d11369e69dd1d325281b4e1316f98a95a1abe0be78b313a82c"
+    ],
+    [
+      "data/work/m4-candidate-c-236/consumer/receipt.json",
+      "d535ae6805215263d501462859f15487ffe5bd777ee1ada54b21d240b1b216bf"
+    ]
+  ]
+}

@@ -20,7 +20,9 @@ from ouem.consumers._source_h_geometry import read_standard
 from ouem.standardize.building import deterministic_ouem_id
 from ouem.standardize.building.source_h_geometry import as_shape, points
 from ouem.native.building.source_h_geometry import require
-from ouem.adapters.voxcity import _repair_post_crs, build_normalized_footprint, numeric_id_mapping, derive_attributes
+from ouem.adapters.voxcity import (
+    _repair_post_crs, build_normalized_footprint, numeric_id_mapping, derive_attributes, projected_area_for_comparison,
+)
 from ouem.komae_integration import environment, voxcity_provenance
 from ouem.real_komae_source_h import digest, distribution, write
 
@@ -217,7 +219,7 @@ def audit_repaired_cells(projected, selected, diagnostics, geom, shape):
         if row.ouem_id not in diagnostics:
             continue
         reference = source[row.ouem_id]
-        repaired = transform(row.geometry, project)
+        repaired, _ = projected_area_for_comparison(transform(row.geometry, project))
         xmin, ymin, xmax, ymax = row.geometry.bounds
         uv = np.linalg.solve(axes, (np.array([(xmin,ymin), (xmax,ymin), (xmin,ymax), (xmax,ymax)])-origin).T)
         # A cell margin also covers the inverse-roundtrip numerical budget.
@@ -312,10 +314,12 @@ def execute_model(features, terrain, *, rectangle=None, extent=None, processing_
     # Geometric contributor IDs are independent of last-wins ownership. Validate
     # each actual cell's segment multiset, including adjacent/overlapping buildings.
     source_top_errors = []
+    building_rows = tuple(frame.itertuples())
+    spatial_index = frame.sindex
     for i, j in np.argwhere(ids > 0):
         cell = create_cell_polygon(geom['origin'], int(i), int(j), geom['adj_mesh'], geom['u_vec'], geom['v_vec'])
-        contributors = [r for r in frame.itertuples()
-                        if r.geometry.intersection(cell).area/cell.area > _BUILDING_CELL_FRACTION]
+        contributors = [building_rows[index] for index in sorted(spatial_index.query(cell))
+                        if building_rows[index].geometry.intersection(cell).area/cell.area > _BUILDING_CELL_FRACTION]
         require(sorted(float(r.height) for r in contributors) == sorted(float(s[1]) for s in segments[i, j]),
                 'cell.contributors', 'source footprints and engine segments differ')
         require(all(segments[i, j][k][0] == 0 for k in range(len(segments[i, j]))), 'segments', 'nonzero base')

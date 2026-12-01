@@ -62,7 +62,7 @@ def bind_inputs(root, target, receipt, receipt_sha, envelope, envelope_sha):
     return watch, grid, terrain, chm, rasters, features, target_ids
 
 
-def export_scene(out, arrays, scene):
+def export_scene(out, arrays, scene, *, title="Kunitachi Candidate A"):
     """QGIS-readable PointZ samples at actual engine centres and voxel-centre H."""
     d0 = scene["D0_effective_H_m"]
     model = arrays["current"]
@@ -81,25 +81,35 @@ def export_scene(out, arrays, scene):
             *( (frame[key], saved[key]) for key in ("u", "v", "k", "h_m", "owner", "in_target") ),
         )), "GIS", f"{name} PointZ readback differs")
 
+    render_scene_preview(out / "scene_preview.png", arrays, scene, title=title)
+
+
+def render_scene_preview(path, arrays, scene, *, title):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
 
+    model, d0 = arrays["current"], scene["D0_effective_H_m"]
     fig = plt.figure(figsize=(11, 9))
     ax = fig.add_subplot(projection="3d")
-    x0, y0, x1, y1 = DOMAIN
+    x0, y0, x1, y1 = scene["projected_domain_bounds"]
+    points, colors, sizes, legend = [], [], [], []
     for label, code, color, size in (("Surface", 1, "#aead9c", .5), ("Building", -3, "#805340", 1.2),
                                      ("TREE", -2, "#216b47", 1.2)):
         columns = np.any(model == code, axis=2)
         u, v = np.nonzero(columns)
         tops = model.shape[2] - 1 - np.argmax((model == code)[u,v,::-1], axis=1)
-        ax.scatter(arrays["centre_x"][u,v]-x0, arrays["centre_y"][u,v]-y0, d0+tops+.5,
-                   c=color, s=size, label=label, depthshade=False)
+        points.append(np.column_stack((arrays["centre_x"][u,v]-x0, arrays["centre_y"][u,v]-y0, d0+tops+.5)))
+        colors.extend([color] * len(u))
+        sizes.extend([size] * len(u))
+        legend.append(Line2D([], [], marker="o", color=color, linestyle="none", markersize=3, label=label))
+    ax.scatter(*np.concatenate(points).T, c=colors, s=sizes, depthshade=False, linewidths=0)
     ax.set(xlim=(0, x1-x0), ylim=(0, y1-y0), xlabel="East from west bound (m)",
-           ylabel="North from south bound (m)", zlabel="Voxel-centre H (m)", title="Kunitachi Candidate A")
+           ylabel="North from south bound (m)", zlabel="Voxel-centre H (m)", title=title)
     ax.set_box_aspect((1, .96, .27))
-    ax.legend(loc="upper right")
-    fig.savefig(out / "scene_preview.png", dpi=150, bbox_inches="tight")
+    ax.legend(handles=legend, loc="upper right")
+    fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -107,13 +117,19 @@ def run(root, target, receipt, receipt_sha, envelope, envelope_sha, output):
     start = time.perf_counter()
     watch, grid, terrain, chm, rasters, features, target_ids = bind_inputs(
         root, target, receipt, receipt_sha, envelope, envelope_sha)
+    return run_bound(watch, grid, terrain, chm, rasters, features, target_ids, envelope_sha, output,
+                     target=TARGET, schema="ouem-kunitachi-candidate-a/v0.1", start=start)
+
+
+def run_bound(watch, grid, terrain, chm, rasters, features, target_ids, envelope_sha, output, *,
+              target, schema, start, building_sources=None):
     engine = voxcity_provenance()
     require(engine["verified"], "VoxCity", "pinned CPU engine installation required")
     out = Path(output)
     out.mkdir()
     try:
-        arrays, meta, _, cells = execute_model(features, terrain, extent=Extent(analysis=TARGET),
-            processing_bounds=DOMAIN, target_source_ids=target_ids)
+        arrays, meta, _, cells = execute_model(features, terrain, extent=Extent(analysis=target),
+            processing_bounds=grid.bounds, target_source_ids=target_ids)
         ids = arrays["building_ids"]
         rows = [[[] for _ in range(ids.shape[1])] for _ in range(ids.shape[0])]
         for cell in cells:
@@ -137,16 +153,19 @@ def run(root, target, receipt, receipt_sha, envelope, envelope_sha, output):
                     and np.array_equal(saved[k], v) for k, v in arrays.items()), "Model", "array readback differs")
         write(out / "building_segments.json", dict(shape=list(ids.shape), cells=cells))
         scene = shared_grid(meta["grid"], qa)
-        export_scene(out, arrays, scene)
+        title = "Kunitachi Candidate A" if building_sources is None else "Mixed-LoD canopy scene"
+        export_scene(out, arrays, scene, title=title)
         watch.unchanged()
         values, counts = np.unique(current, return_counts=True)
-        result = dict(status="COMPLETED", schema="ouem-kunitachi-candidate-a/v0.1", grid=scene, building=meta, canopy=qa,
+        result = dict(status="COMPLETED", schema=schema, grid=scene, building=meta, canopy=qa,
                       counts={str(v): int(n) for v, n in zip(values, counts)},
                       modelled_presence={k: int(v.sum()) for k,v in presence.items()}, engine=engine,
                       implementation_sha256=digest(__file__), inputs=watch.identities,
                       outputs={p.name: digest(p) for p in out.iterdir() if p.is_file()},
                       elapsed_seconds=time.perf_counter()-start, terrain_integration_ready=False,
                       scientific_validation="NOT_VERIFIED", formal_acceptance="NOT_VERIFIED")
+        if building_sources is not None:
+            result["building_sources"] = building_sources
         pending = out / "manifest.pending.json"
         write(pending, result)
         pending.rename(out / "manifest.json")

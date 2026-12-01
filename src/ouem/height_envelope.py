@@ -134,7 +134,8 @@ def validate_sources(chm, acquisition_record, chm_evidence, terrain, terrain_man
     vertical = terrain_record.get("vertical_reference", {})
     standard = terrain_record.get("standard", {})
     validation = terrain_record.get("validation", {})
-    if (terrain_record.get("schema") != "ouem-standard-terrain-manifest/v0.1"
+    derived_schema = "ouem-derived-tama-standard-terrain/v0.1"
+    if (terrain_record.get("schema") not in ("ouem-standard-terrain-manifest/v0.1", derived_schema)
             or standard.get("sha256") != dem_hash
             or vertical.get("status") not in ("source-declared", "verified")
             or not all(isinstance(vertical.get(k), str) and vertical[k].strip() for k in ("name", "source"))
@@ -150,6 +151,9 @@ def validate_sources(chm, acquisition_record, chm_evidence, terrain, terrain_man
     identified = re.search(r"\|\s*Standard output SHA-256\s*\|\s*`" + dem_hash + r"`\s*\|", acceptance)
     if not accepted or not identified:
         raise EnvelopeBlocked("Terrain acceptance evidence must explicitly identify these accepted bytes")
+    if terrain_record["schema"] == derived_schema:
+        from ouem.derived_tama_terrain import check_acceptance
+        check_acceptance(terrain_record, terrain_manifest, acceptance)
     with rasterio.open(terrain) as src:
         if (src.crs != rasterio.crs.CRS.from_epsg(6677) or src.count != 1
                 or src.dtypes != ("float32",) or src.nodata != NODATA

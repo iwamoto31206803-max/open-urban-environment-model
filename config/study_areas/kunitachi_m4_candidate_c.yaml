@@ -1,0 +1,17 @@
+study_area:
+  id: kunitachi_m4_candidate_c
+  name: Kunitachi M4 Candidate C Processing Domain
+  phase: M4_Stage_3
+
+crs:
+  epsg: 6677
+
+extent:
+  xmin: -35258
+  ymin: -33769
+  xmax: -34715
+  ymax: -33194
+
+size:
+  width_m: 543
+  height_m: 575
