@@ -84,7 +84,15 @@ def export_scene(out, arrays, scene, *, title="Kunitachi Candidate A"):
     render_scene_preview(out / "scene_preview.png", arrays, scene, title=title)
 
 
-def render_scene_preview(path, arrays, scene, *, title):
+def exposed_building_sides(model):
+    """Return occupied building centres with a free horizontal face."""
+    building = model == -3
+    padded = np.pad(building, ((1, 1), (1, 1), (0, 0)))
+    enclosed = padded[:-2, 1:-1] & padded[2:, 1:-1] & padded[1:-1, :-2] & padded[1:-1, 2:]
+    return np.nonzero(building & ~enclosed)
+
+
+def render_scene_preview(path, arrays, scene, *, title, building_sides=False):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -104,6 +112,14 @@ def render_scene_preview(path, arrays, scene, *, title):
         colors.extend([color] * len(u))
         sizes.extend([size] * len(u))
         legend.append(Line2D([], [], marker="o", color=color, linestyle="none", markersize=3, label=label))
+    if building_sides:
+        u, v, k = exposed_building_sides(model)
+        step = max(1, (len(k)+159999)//160000)
+        u, v, k = u[::step], v[::step], k[::step]
+        points.append(np.column_stack((arrays["centre_x"][u,v]-x0, arrays["centre_y"][u,v]-y0, d0+k+.5)))
+        colors.extend(["#986c51"] * len(k))
+        sizes.extend([1.5] * len(k))
+        title += "\nColumn tops and sampled exposed building sides"
     ax.scatter(*np.concatenate(points).T, c=colors, s=sizes, depthshade=False, linewidths=0)
     ax.set(xlim=(0, x1-x0), ylim=(0, y1-y0), xlabel="East from west bound (m)",
            ylabel="North from south bound (m)", zlabel="Voxel-centre H (m)", title=title)
