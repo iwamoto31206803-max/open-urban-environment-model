@@ -266,15 +266,8 @@ def audit_repaired_cells(projected, selected, diagnostics, geom, shape):
             minimum_fraction_margin=float(margin))
 
 
-def execute_model(features, terrain, *, rectangle=None, extent=None, processing_bounds=None,
-                  target_source_ids=None):
-    from voxcity.geoprocessor.raster.core import process_grid, create_cell_polygon
-    from voxcity.generator.voxelizer import Voxelizer, NUMBA_AVAILABLE
-    extent = extent or Extent()
-    domain, roi = processing_bounds or extent.domain, extent.analysis
-    rectangle, geom, dem, x, y = terrain_centres(terrain, domain, rectangle or None)
-    roi_mask = (x >= roi[0]) & (x < roi[2]) & (y >= roi[1]) & (y < roi[3])
-    require(int(roi_mask.sum()) > 0, 'ROI', 'empty evaluation ROI')
+def prepare_scene_frame(features, domain, target_source_ids, geom, shape):
+    """Apply the existing complete-footprint and coordinate-repair checks."""
     projected, inventory = prepare_buildings(features, domain)
     geographic_frame = projected.to_crs(4326)
     repairs = {}
@@ -285,7 +278,7 @@ def execute_model(features, terrain, *, rectangle=None, extent=None, processing_
     origin = np.asarray(geom['origin'])
     u = geom['adj_mesh'][0]*np.asarray(geom['u_vec'])
     v = geom['adj_mesh'][1]*np.asarray(geom['v_vec'])
-    nx, ny = dem.shape
+    nx, ny = shape
     actual_domain = Polygon([origin, origin+nx*u, origin+nx*u+ny*v, origin+ny*v])
     included = geographic_frame.geometry.intersects(actual_domain)
     context_exclusions = []
@@ -302,7 +295,21 @@ def execute_model(features, terrain, *, rectangle=None, extent=None, processing_
     selected = geographic_frame.loc[included].copy()
     require(len(selected) > 0, 'buildings', 'no building intersects actual engine domain')
     require(selected.is_valid.all(), 'footprint', 'invalid selected geographic footprint; no implicit repair')
-    audit_repaired_cells(projected, selected, repairs, geom, dem.shape)
+    audit_repaired_cells(projected, selected, repairs, geom, shape)
+    return selected, projected, inventory, actual_domain, origin, u, v, repairs, context_exclusions
+
+
+def execute_model(features, terrain, *, rectangle=None, extent=None, processing_bounds=None,
+                  target_source_ids=None):
+    from voxcity.geoprocessor.raster.core import process_grid, create_cell_polygon
+    from voxcity.generator.voxelizer import Voxelizer, NUMBA_AVAILABLE
+    extent = extent or Extent()
+    domain, roi = processing_bounds or extent.domain, extent.analysis
+    rectangle, geom, dem, x, y = terrain_centres(terrain, domain, rectangle or None)
+    roi_mask = (x >= roi[0]) & (x < roi[2]) & (y >= roi[1]) & (y < roi[3])
+    require(int(roi_mask.sum()) > 0, 'ROI', 'empty evaluation ROI')
+    selected, projected, inventory, actual_domain, origin, u, v, repairs, context_exclusions = prepare_scene_frame(
+        features, domain, target_source_ids, geom, dem.shape)
     # Full footprints remain uncut, including crossing objects.
     frame, heights, segments, ids, attrs, iterations = raster_buildings(selected, rectangle, dem, inventory)
     bottom_errors = {r['source_id']:r['z_bottom_geom_abs']-attrs[r['id']]['ground_eff_abs']

@@ -13,8 +13,7 @@ from ouem.mixed_lod_members import load_members
 from ouem.native.building.source_h_geometry import require
 
 
-def run(root, configuration, output):
-    start = time.perf_counter()
+def bind(root, configuration):
     watch = Watch(root)
     settings = capture(watch, "configuration", configuration, None, as_json=True)
     domain, target = tuple(settings["domain"]), tuple(settings["target"])
@@ -38,11 +37,17 @@ def run(root, configuration, output):
     require(features.keys() == ready["buildings"].keys()
             and ids == {k for k,r in ready["buildings"].items() if r["target"]}
             and len(ids) == ready["target_all_full"], "Building", "actual member inventory differs from saved readiness")
+    return watch, settings, grid, sources, rasters, features, ids, identity, members
+
+
+def run(root, configuration, output):
+    start = time.perf_counter()
+    watch, settings, grid, sources, rasters, features, ids, identity, members = bind(root, configuration)
     out = Path(output).resolve()
     require(not any(out in watch.resolve(r["path"]).parents for r in watch.identities.values()),
             "Output", "output may not contain an input artifact")
-    return run_bound(watch, grid, sources["terrain"], sources["chm"], rasters, features, ids, envelope_sha, out,
-        target=target, schema="ouem-mixed-lod-canopy-scene/v0.1", start=start,
+    return run_bound(watch, grid, sources["terrain"], sources["chm"], rasters, features, ids, settings["envelope"][1], out,
+        target=tuple(settings["target"]), schema="ouem-mixed-lod-canopy-scene/v0.1", start=start,
         building_sources=dict(records=identity, members=members), pointz=settings.get("pointz", True))
 
 
