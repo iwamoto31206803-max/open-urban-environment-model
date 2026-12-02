@@ -173,7 +173,8 @@ commands belong to those owning records.
 | Reference | Role |
 |---|---|
 | [Documentation governance](docs/OUEM_Documentation_Governance_v0.1.md) | Proposed roles and update rules; summaries do not override contracts or acceptance. |
-| [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md), [historical v0.3](docs/OUEM_Concept_Architecture_v0.3.md), [historical v0.2](docs/OUEM_Concept_Architecture_v0.2.md), [historical v0.1](docs/OUEM_Concept_Architecture_v0.1.md), [Phase A implementation design](docs/Phase_A_Implementation_Design_v0.1.md) | Design context; read the implementation design's current-status note. |
+| [Concept v0.5](docs/OUEM_Concept_Architecture_v0.5.md), [Roadmap v0.3](docs/planning/OUEM_Integrated_Roadmap_v0.3.md) | Generation 2 design and development plan upon registration. |
+| [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md), [historical v0.3](docs/OUEM_Concept_Architecture_v0.3.md), [historical v0.2](docs/OUEM_Concept_Architecture_v0.2.md), [historical v0.1](docs/OUEM_Concept_Architecture_v0.1.md), [Phase A implementation design](docs/Phase_A_Implementation_Design_v0.1.md) | Generation 1 design and inherited indicator context; read the implementation design's current-status note. |
 | [Standard Building](docs/OUEM_Standard_Building_v0.1.md), [Standard Terrain](docs/OUEM_Standard_Terrain_v0.1.md), [VoxCity Building Adapter](docs/OUEM_VoxCity_Adapter_v0.1.md) | Existing contracts and accepted boundaries. |
 | [Standard Canopy draft](docs/OUEM_Standard_Canopy_v0.1_Draft.md), [Height Envelope](docs/CHM_Height_Envelope_PoC_v0.1.md) | Full Canopy proposal and separate experimental raster contract. |
 | [Canopy shadow experiment index](docs/experiments/voxcity_canopy_shadow/README.md) | Earlier canopy-only results, observer/presence audits and historical context. |
@@ -181,8 +182,9 @@ commands belong to those owning records.
 
 ## Data and reproduction
 
-The formal lifecycle is `raw → native → standard → model → output` under
-`data/`. `data/work/` is a side workspace for non-authoritative processing and
+The existing Generation 1 implementation uses `raw → native → standard → model → output` under
+`data/`. Generation 2 does not require every layer to produce these intermediate
+artifacts; follow Concept v0.5 and the applicable contracts. `data/work/` is a side workspace for non-authoritative processing and
 experiments; Converter output there is not already OUEM Native. Real datasets,
 run artifacts and runtime snapshots remain outside Git. The shared study area
 is [komae_09LD3451.yaml](config/study_areas/komae_09LD3451.yaml).
