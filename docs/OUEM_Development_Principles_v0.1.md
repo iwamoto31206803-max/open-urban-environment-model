@@ -34,8 +34,11 @@ and safety.
 
 ## P4. Clear Boundaries & Reusability
 
-Respect Raw / Native / Standard / Adapter responsibilities. Use configuration
-for regional, input-data and analysis-condition differences where actually needed.
+Respect Raw / Native / Standard / Adapter responsibilities. Apply them as
+boundaries for meaning, provenance, quality and engine integration. The
+applicable data contract and workflow determine which transformations and
+stored intermediate artifacts are needed. Use configuration for regional,
+input-data and analysis-condition differences where actually needed.
 Avoid copying implementations per region; share logic when it improves real
 reuse, not to create abstractions for their own sake.
 Give new functionality a clear user entry point and an owning module. Keep
@@ -81,8 +84,12 @@ explicit user authorization; use authorization already given in the task.
 
 ## Relationship to existing documents
 
-[Concept & Architecture v0.4](OUEM_Concept_Architecture_v0.4.md) is the
-formally registered upper conceptual design; [v0.3](OUEM_Concept_Architecture_v0.3.md) and [v0.2](OUEM_Concept_Architecture_v0.2.md) are preserved as historical designs. Standards and acceptance records
+[Concept & Architecture v0.5](OUEM_Concept_Architecture_v0.5.md) is the
+Generation 2 design upon approval and merge of its registration PR.
+[Concept v0.4](OUEM_Concept_Architecture_v0.4.md) governs until registration and
+remains a reference for Generation 1 and inherited indicators.
+[v0.3](OUEM_Concept_Architecture_v0.3.md) and [v0.2](OUEM_Concept_Architecture_v0.2.md)
+are preserved as historical designs. Standards and acceptance records
 retain their own authority and scope. These principles neither amend them nor
 close source-H eligibility, scientific-validation or Phase 5 gates.
 [Documentation Governance](OUEM_Documentation_Governance_v0.1.md) remains

@@ -5,13 +5,18 @@
 OUEM prepares reproducible 3D urban environment models from geospatial data
 and explores human-scale environmental assessment using external engines.
 Phase A covers model construction; Phase B covers solar/shade and green view.
-The [concept and architecture v0.4](docs/OUEM_Concept_Architecture_v0.4.md) defines
-these phases and their variants.
+[Concept & Architecture v0.5](docs/OUEM_Concept_Architecture_v0.5.md) and
+[Integrated Roadmap v0.3](docs/planning/OUEM_Integrated_Roadmap_v0.3.md)
+set out the Generation 2 design and R1–R6 development plan, effective upon
+approval and merge of the registration PR. The main design path uses PLATEAU
+buildings and TIN terrain with VoxCityGML. Its first base-city demonstration
+is planned under R1.
 
-The [Integrated Roadmap v0.2 (review draft)](docs/planning/OUEM_Integrated_Roadmap_v0.2.md)
-sets the current development direction, staged milestones and evidence-limited completion boundaries.
-The earlier [v0.1 proposal](docs/planning/OUEM_Integrated_Roadmap_v0.1.md) remains historical.
-Roadmap priorities do not alter the Concept, Standards, or evidence/Acceptance status.
+[Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md) remains the formal
+design until registration and retains the Generation 1 design and inherited
+B1/B2 definitions. [Roadmap v0.2](docs/planning/OUEM_Integrated_Roadmap_v0.2.md)
+records the Generation 1 milestones and evidence, following the earlier
+[v0.1 proposal](docs/planning/OUEM_Integrated_Roadmap_v0.1.md).
 
 The [Canopy Current State](docs/status/CANOPY_CURRENT_STATE.md) links the
 2026-11-29 bounded Kunitachi Stage 2 technical closeout and M4 handoff.
@@ -153,7 +158,7 @@ scope; this guide adds no Acceptance or validation criteria.
 
 | Information owner | Start here / responsibility |
 |---|---|
-| Architecture / Standards | [Concept and Architecture v0.4](docs/OUEM_Concept_Architecture_v0.4.md), [runtime architecture](docs/architecture.md) and the Standards below own design and contracts, subject to their stated status. [Development Principles](docs/OUEM_Development_Principles_v0.1.md) own development decisions. |
+| Architecture / Standards | [Concept v0.5](docs/OUEM_Concept_Architecture_v0.5.md) covers Generation 2 upon registration. [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md), [runtime architecture](docs/architecture.md) and the Standards below document the existing design and contracts within their stated scope. [Development Principles](docs/OUEM_Development_Principles_v0.1.md) own development decisions. |
 | Status / Closeout | [Canopy Current State](docs/status/CANOPY_CURRENT_STATE.md) now owns the latest bounded Roadmap M1 evidence; [B1 Technical Closeout](docs/status/B1_TECHNICAL_MILESTONE_CLOSEOUT.md) and [B2 Technical Closeout](docs/status/B2_TECHNICAL_MILESTONE_CLOSEOUT.md) preserve earlier environmental-assessment milestones. Technical completion does not establish scientific validity. |
 | Backlog | [B1 deferred validation](docs/planning/OUEM_B1_Deferred_Validation_Backlog.md) and [B2 deferred validation](docs/planning/OUEM_B2_Deferred_Validation_Backlog.md) own unresolved verification questions; these remain open within their recorded scope. |
 | Experiments / RESULTS | [B1 Solar usage and evidence](docs/experiments/real_komae_solar/README.md), [B1 original results](docs/experiments/real_komae_solar/RESULTS.md), [B2 usage](docs/experiments/b2_gvi/README.md) / [results](docs/experiments/b2_gvi/RESULTS.md), and [Candidate B STEP 2 experiments](docs/experiments/real_komae_source_h/README.md) own execution conditions, numbers and provenance. Use the workflow table above and [Windows runbook](scripts/work/README.md) for operational entry points. |
