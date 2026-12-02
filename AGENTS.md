@@ -9,8 +9,8 @@
   contracts, Acceptance, major dependencies or significant architecture. Existing
   task authorization counts; clarify consequential decisions not yet authorized.
 - Read relevant owners on demand before changing behavior, not the whole archive:
-  - [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md): formally registered upper conceptual design.
-    [v0.3](docs/OUEM_Concept_Architecture_v0.3.md) and [v0.2](docs/OUEM_Concept_Architecture_v0.2.md) are historical; [v0.1](docs/OUEM_Concept_Architecture_v0.1.md) retains Phase B details only as inherited/modified by v0.4 §7.1.
+  - [Concept v0.5](docs/OUEM_Concept_Architecture_v0.5.md) and [Roadmap v0.3](docs/planning/OUEM_Integrated_Roadmap_v0.3.md): Generation 2 design and plan, effective upon approval and merge of the registration PR.
+    [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md) governs until registration and remains the Generation 1 and inherited B1/B2 reference, including its §7.1 inheritance from [v0.1](docs/OUEM_Concept_Architecture_v0.1.md).
   - [Phase A design](docs/Phase_A_Implementation_Design_v0.1.md): lifecycle and
     boundaries; read its current-status note before using historical status claims.
   - [Building](docs/OUEM_Standard_Building_v0.1.md),
