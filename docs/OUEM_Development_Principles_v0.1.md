@@ -73,8 +73,8 @@ without introducing a separate approval gate or mandatory document.
 | Role | Responsibility |
 |---|---|
 | User | Objectives, priorities, scientific judgment and approval of consequential design changes. |
-| ChatGPT | Organize design proposals, compare options, discuss work direction and support PR review. |
-| Codex | Repository investigation, concrete implementation design, code changes, tests, documentation and PR creation. |
+| ChatGPT | Research, overall design, objective setting, option comparison, independent review and interpretation of evidence. |
+| Codex | Repository and environment investigation, technical proposals, detailed design, implementation, experiments, tests, problem solving, documentation and PR creation. |
 
 Delegate coherent objectives with scope, constraints and completion criteria.
 Codex decides routine implementation methods, naming, task-scoped cleanup and
@@ -82,12 +82,30 @@ necessary tests autonomously. Changes to scientific assumptions, formal data
 contracts, Acceptance, major dependencies or significant architecture require
 explicit user authorization; use authorization already given in the task.
 
+### Continuous improvement of AI collaboration
+
+Delegate coherent outcomes rather than prescribing routine steps. Within the
+approved scope, constraints and resource limits, let AI investigate, choose
+implementation methods, resolve ordinary problems and verify results without
+unnecessary intermediate approvals. Keep consequential decisions and access,
+security, confidentiality and external-action boundaries under user control.
+Review actual evidence independently, with effort proportional to risk;
+unsuccessful experiments and identified limitations are valid outcomes.
+
+Reassess role allocation, instruction detail, approval steps, review methods
+and supporting workflows as AI models and tools improve. Do not preserve
+procedures merely because earlier models needed them, or adopt features merely
+because they exist. Choose the minimum sufficient approach based on observed
+quality, reliability, resource use and human intervention, while preserving
+scientific validity, reproducibility and safety. No specific model or tool
+configuration is a permanent rule.
+
 ## Relationship to existing documents
 
 [Concept & Architecture v0.5](OUEM_Concept_Architecture_v0.5.md) is the
-Generation 2 design upon approval and merge of its registration PR.
-[Concept v0.4](OUEM_Concept_Architecture_v0.4.md) governs until registration and
-remains a reference for Generation 1 and inherited indicators.
+current Generation 2 design, registered by PR #251.
+[Concept v0.4](OUEM_Concept_Architecture_v0.4.md) remains a reference for
+Generation 1 and inherited indicators.
 [v0.3](OUEM_Concept_Architecture_v0.3.md) and [v0.2](OUEM_Concept_Architecture_v0.2.md)
 are preserved as historical designs. Standards and acceptance records
 retain their own authority and scope. These principles neither amend them nor
