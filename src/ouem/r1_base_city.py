@@ -14,6 +14,7 @@ import subprocess
 import sys
 from time import perf_counter
 from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 import numpy as np
 from pyproj import Transformer
@@ -60,10 +61,15 @@ def positions(blob):
 
 def clip_tin(source, out, bbox):
     """Keep complete original triangle elements intersecting the lon/lat box."""
+    with gzip.open(source, "rb") as stream:
+        return clip_tin_stream(stream, out, bbox)
+
+
+def clip_tin_stream(src, out, bbox):
     west, south, east, north = bbox
     kept = total = nbytes = 0
     patch = None
-    with gzip.open(source, "rb") as src, out.open("xb") as dst:
+    with out.open("xb") as dst:
         for line in src:
             nbytes += len(line)
             if TRIANGLE in line:
@@ -112,26 +118,39 @@ def source_tin(tin, lon, lat):
     return lo.reshape(lon.shape), float(np.max(hi-lo))
 
 
-def prepare(building, terrain_gz, luse_gz, out, terrain_size, luse_size):
+def stage(building, terrain, land_use, names, out, bounds, sizes, original):
     out.mkdir()
-    paths = {}
-    for kind, name in (
-        ("bldg", building.name), ("dem", terrain_gz.stem), ("luse", luse_gz.stem)
-    ):
-        paths[kind] = out/"udx"/kind/name
-        paths[kind].parent.mkdir(parents=True)
+    paths = {kind: out/"udx"/kind/name for kind, name in zip(("bldg", "dem", "luse"), names, strict=True)}
+    for path in paths.values():
+        path.parent.mkdir(parents=True)
     shutil.copyfile(building, paths["bldg"])
     if sha(paths["bldg"]) != sha(building):
         raise ValueError("Building copy differs from input")
-    frame = np.array(rectangle(BOUNDS, pad=40))
+    frame = np.array(rectangle(bounds, pad=40))
     bbox = [*frame.min(axis=0), *frame.max(axis=0)]
-    details = clip_tin(terrain_gz, paths["dem"], bbox)
-    with gzip.open(luse_gz, "rb") as src, paths["luse"].open("xb") as dst:
-        shutil.copyfileobj(src, dst, length=1024*1024)
-    if details["decompressed_bytes"] != terrain_size or paths["luse"].stat().st_size != luse_size:
+    details = clip_tin_stream(terrain, paths["dem"], bbox)
+    with paths["luse"].open("xb") as dst:
+        shutil.copyfileobj(land_use, dst, length=1024*1024)
+    if (details["decompressed_bytes"], paths["luse"].stat().st_size) != tuple(sizes):
         raise ValueError("Provider uncompressed sizes differ")
-    write(out/"inputs.json", dict(original={p.name: sha(p) for p in (building, terrain_gz, luse_gz)},
-          staged={p.relative_to(out).as_posix(): sha(p) for p in paths.values()}, selection=details))
+    write(out/"inputs.json", dict(original=original, selection=details,
+          staged={p.relative_to(out).as_posix(): sha(p) for p in paths.values()}))
+
+
+def prepare(building, terrain_gz, luse_gz, out, terrain_size, luse_size):
+    with gzip.open(terrain_gz, "rb") as terrain, gzip.open(luse_gz, "rb") as land_use:
+        stage(building, terrain, land_use, (building.name, terrain_gz.stem, luse_gz.stem), out,
+              BOUNDS, (terrain_size, luse_size), {p.name: sha(p) for p in (building, terrain_gz, luse_gz)})
+
+
+def prepare_archive(archive, building, terrain_member, land_use_member, out, bounds):
+    with ZipFile(archive) as source:
+        infos = [source.getinfo(member) for member in (terrain_member, land_use_member)]
+        provenance = dict(archive_sha256=sha(archive), building_sha256=sha(building),
+                          members={i.filename: dict(bytes=i.file_size, CRC32=f"{i.CRC:08x}") for i in infos})
+        with source.open(infos[0]) as terrain, source.open(infos[1]) as land_use:
+            stage(building, terrain, land_use, (building.name, *(Path(i.filename).name for i in infos)),
+                  out, bounds, [i.file_size for i in infos], provenance)
 
 
 def array_identity(a):
@@ -202,7 +221,7 @@ def span(values):
     return [float(np.min(values)), float(np.median(values)), float(np.max(values))]
 
 
-def run(dataset, out):
+def run(dataset, out, bounds=BOUNDS, source_ids=None):
     from voxcitygml import generate_voxcity, VoxelizerConfig
     from voxcitygml.grid_utils import compute_grid_params
     from voxcity.io import save_h5, load_h5
@@ -216,7 +235,7 @@ def run(dataset, out):
     found = sorted(p.relative_to(dataset).as_posix() for p in dataset.rglob("*.gml"))
     if found != sorted(staged) or any(sha(dataset/p) != h for p, h in staged.items()):
         raise ValueError("Staged input set or SHA differs")
-    rect = rectangle(BOUNDS)
+    rect = rectangle(bounds)
     gp = compute_grid_params(rect, 1.)
     lon_n, lat_n = gp.cell_centres()
     tin, conflicts = source_tin(next((dataset/"udx"/"dem").glob("*.gml")), lon_n, lat_n)
@@ -245,11 +264,23 @@ def run(dataset, out):
     x, y = Transformer.from_crs(6668, 6677, always_xy=True).transform(lon, lat)
     ids = city.buildings.ids
     meshes = coll.buildings
-    stop = next(i for i, mesh in enumerate(meshes, 1) if mesh.feature_id == STOP_ID)
-    other = max((i for i in range(1, len(meshes)+1) if i != stop), key=lambda i: np.count_nonzero(ids == i))
-    cases = [profile(meshes[i-1], lon, lat, ids == i, vox, ground_top, dem, z0) for i in (stop, other)]
-    if cases[0]["id_matched_building_columns"] == 0:
+    ids_by_source = {m.feature_id: i for i, m in enumerate(meshes, 1)}
+    if source_ids:
+        chosen = [ids_by_source[sid] for sid in source_ids]
+    else:
+        stop = ids_by_source[STOP_ID]
+        other = max((i for i in range(1, len(meshes)+1) if i != stop), key=lambda i: np.count_nonzero(ids == i))
+        chosen = [stop, other]
+    cases = [profile(meshes[i-1], lon, lat, ids == i, vox, ground_top, dem, z0) for i in chosen]
+    if not source_ids and cases[0]["id_matched_building_columns"] == 0:
         raise ValueError("Known source building has no ID-matched final occupancy")
+    if source_ids:
+        arrays = {}
+        for i in chosen:
+            mesh = meshes[i-1]
+            arrays[f"{mesh.feature_id}_vertices"] = mesh.vertices
+            arrays[f"{mesh.feature_id}_faces"] = mesh.faces
+        np.savez_compressed(out/"case_meshes.npz", **arrays)
     source_profiles(next((dataset/"udx"/"bldg").glob("*.gml")), cases)
     building_columns = np.any(vox == -3, axis=2)
     ground_delta = ground_top-dem
@@ -266,7 +297,7 @@ def run(dataset, out):
     settings = asdict(cfg)
     settings.pop("citygml_path"); settings.pop("output_dir")
     codes, counts = np.unique(vox, return_counts=True)
-    write(out/"manifest.json", dict(settings=settings, analysis_bounds_6677=BOUNDS, south_up=True,
+    write(out/"manifest.json", dict(settings=settings, analysis_bounds_6677=bounds, south_up=True,
           engine={n: metadata.version(n) for n in ("voxcity", "voxcitygml", "numba", "numpy")},
           upstream={n: metadata.distribution(n).read_text("direct_url.json") for n in ("voxcity", "voxcitygml")},
           python=sys.version, implementation_sha256=sha(__file__), staged=staged,
@@ -291,9 +322,18 @@ def main():
         prep.add_argument(name, type=Path)
     prep.add_argument("terrain_size", type=int)
     prep.add_argument("luse_size", type=int)
+    archive = commands.add_parser("prepare-archive")
+    archive.add_argument("archive", type=Path)
+    archive.add_argument("building", type=Path)
+    archive.add_argument("terrain_member")
+    archive.add_argument("land_use_member")
+    archive.add_argument("out", type=Path)
+    archive.add_argument("--bounds", nargs=4, type=float, required=True)
     execute = commands.add_parser("run")
     execute.add_argument("dataset", type=Path)
     execute.add_argument("out", type=Path)
+    execute.add_argument("--bounds", nargs=4, type=float, default=BOUNDS)
+    execute.add_argument("--source-id", dest="source_ids", action="append")
     read = commands.add_parser("read")
     read.add_argument("model", type=Path)
     read.add_argument("out", type=Path)
@@ -301,6 +341,8 @@ def main():
     command = args.pop("command")
     if command == "prepare":
         prepare(**args)
+    elif command == "prepare-archive":
+        prepare_archive(**args)
     elif command == "run":
         def reject_network(event, _):
             if event in {"socket.connect", "socket.getaddrinfo"}:
