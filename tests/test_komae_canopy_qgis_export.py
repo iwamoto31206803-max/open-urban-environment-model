@@ -105,7 +105,8 @@ def _source_hashes(root):
             for path in root.rglob("*") if path.is_file()}
 
 
-def test_export_saved_synthetic_run_with_exact_uv_cells_and_heights(tmp_path):
+def test_export_saved_synthetic_run_with_exact_uv_cells_and_heights(tmp_path, standard_voxcity_runtime):
+    standard_voxcity_runtime()
     root, grid = _synthetic_run(tmp_path)
     before = _source_hashes(root)
     result, report = exporter.export_run(root, tmp_path / "qgis")

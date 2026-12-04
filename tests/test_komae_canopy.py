@@ -122,11 +122,11 @@ def test_nan_nodata_diagnostics_and_hash_bound_provenance(tmp_path):
 
 
 def test_real_pinned_engine_overlap_and_component_preservation():
-    """Exercise installed VoxCity 1.7.0, not a replacement voxelizer or mock."""
+    """Exercise the standard project's installed VoxCity voxelizer."""
     from voxcity.generator.voxelizer import Voxelizer
-    from ouem.komae_integration import voxcity_provenance
+    from ouem.komae_integration import standard_voxcity_provenance
 
-    assert voxcity_provenance()["verified"]
+    assert standard_voxcity_provenance()["verified"]
 
     dem = np.array([[10., 11.], [12., 13.]])
     heights = np.zeros((2, 2)); heights[0, 0] = 6
@@ -169,10 +169,10 @@ def test_a3_acceptance_calls_real_voxcity_canopy_path(tmp_path, monkeypatch):
     import ouem.adapters.voxcity as adapter
     import voxcity
     import voxcity.geoprocessor.raster as raster
-    from ouem.komae_integration import voxcity_provenance
+    from ouem.komae_integration import standard_voxcity_provenance
 
-    assert voxcity.__version__ == "1.7.0"
-    assert voxcity_provenance()["verified"]
+    engine = standard_voxcity_provenance()
+    assert engine["verified"] and voxcity.__version__ == engine["version"]
     chm, provenance, rectangle = fixture_chm(tmp_path, [[0, 0], [0, 5]])
     standard_building = tmp_path / "standard-building.gpkg"
     standard_terrain = tmp_path / "standard-terrain.tif"
@@ -216,10 +216,17 @@ def test_a3_acceptance_calls_real_voxcity_canopy_path(tmp_path, monkeypatch):
                                   "--meta-chm", str(chm), "--chm-provenance", str(provenance),
                                   "--canopy-report", str(canopy_report)])
     acceptance = runpy.run_path("scripts/work/voxcity_komae_a3_acceptance.py")
+    with pytest.raises(RuntimeError, match="VoxCity 1.7.0 is required"):
+        acceptance["main"]()
+    # Retarget only the synthetic fixture. The historical CLI still requires 1.7.0.
+    monkeypatch.setitem(acceptance["main"].__globals__, "VERSION", engine["version"])
+    monkeypatch.setitem(acceptance["main"].__globals__, "PIN", engine["commit"])
     acceptance["main"]()
 
     assert calls == ["building grid", "building grid"]  # existing A3 repeats only
-    assert json.loads(a3_report.read_text())["grid_and_voxel_deterministic"] is True
+    report = json.loads(a3_report.read_text())
+    assert report["grid_and_voxel_deterministic"] is True
+    assert report["voxcity_version"] == engine["version"] and report["voxcity_commit"] == engine["commit"]
     result = json.loads(canopy_report.read_text())
     assert result["status"] == "AUTOMATED_PASS"
     assert result["acceptance"] == "PENDING_LOCAL_REVIEW"

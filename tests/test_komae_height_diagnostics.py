@@ -130,7 +130,8 @@ def test_classification_does_not_invent_roof_cause():
     assert diagnosis._classification(record)["level"] == "LIKELY"
 
 
-def test_saved_run_report_is_read_only_and_links_all_stages(tmp_path, monkeypatch):
+def test_saved_run_report_is_read_only_and_links_all_stages(tmp_path, monkeypatch, standard_voxcity_runtime):
+    standard_voxcity_runtime()
     from tests.test_komae_canopy_qgis_export import _synthetic_run, _source_hashes
     from voxcity.geoprocessor.raster import (create_building_height_grid_from_gdf_polygon,
                                              create_dem_grid_from_geotiff_polygon)

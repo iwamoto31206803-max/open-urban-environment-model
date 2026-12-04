@@ -13,6 +13,9 @@ from ouem import synthetic_height_distribution as d
 from ouem import synthetic_height_voxel as v
 
 
+pytestmark = pytest.mark.usefixtures("standard_height_voxel_runtime")
+
+
 @pytest.mark.parametrize("name,limits",[
     ("flat",{"representative":(7.5,6.5),"centre":(7.5,6.5),"cell_max":(7.5,6.5)}),
     ("slope",{"representative":(8.5,7.5),"centre":(5.5,4.5),"cell_max":(6.5,5.5)}),

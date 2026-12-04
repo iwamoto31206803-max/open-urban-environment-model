@@ -10,9 +10,9 @@ from ouem.canopy_shadow_sensitivity import (
 
 @pytest.fixture(scope="module", autouse=True)
 def pin():
-    from ouem.komae_integration import voxcity_provenance
+    from ouem.komae_integration import standard_voxcity_provenance
     from numba import set_num_threads
-    assert voxcity_provenance()["verified"]
+    assert standard_voxcity_provenance()["verified"]
     set_num_threads(2)
 
 

@@ -777,7 +777,11 @@ They do not establish local Windows GIS or Komae real-data acceptance.
 
 ### Preconditions and intentionally conservative checks
 
-- VoxCity must be version 1.7.0 at the existing pinned Git commit. The runner
+- This historical acceptance runner requires VoxCity 1.7.0 at
+  `fa212656305328a9a657973bae26f352bfe813bc`. Use the recorded checkout and
+  separate 1.7.0 environment described in the
+  [VoxCity compatibility record](../../docs/experiments/VOXCITY_190_COMPATIBILITY_20261204.md).
+  The runner
   requires non-editable PEP 610 `direct_url.json` VCS provenance matching that
   upstream and commit, verifies installed Python source hashes against RECORD,
   and checks that the imported module is not shadowed. Missing metadata, an

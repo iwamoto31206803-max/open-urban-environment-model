@@ -1,20 +1,13 @@
 """CPU-only, synthetic feasibility checks for the pinned VoxCity solar kernel."""
 from hashlib import sha256
-from importlib.metadata import distribution
-import json
-
 import numpy as np
 import pytest
-
-
-PIN = "fa212656305328a9a657973bae26f352bfe813bc"
+from ouem.komae_integration import standard_voxcity_provenance
 
 
 @pytest.fixture(scope="module")
 def solar():
-    installed = distribution("voxcity")
-    assert installed.version == "1.7.0"
-    assert json.loads(installed.read_text("direct_url.json"))["vcs_info"]["commit_id"] == PIN
+    assert standard_voxcity_provenance()["verified"]
     from voxcity.simulator.solar.kernels import compute_direct_solar_irradiance_map_binary
     from voxcity.utils.orientation import direction_to_axis_vector
 

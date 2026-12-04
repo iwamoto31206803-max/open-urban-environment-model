@@ -376,10 +376,30 @@ def test_execute_preserves_log_on_nonzero_exit(tmp_path):
 
 @pytest.mark.parametrize('setup', ['', ' space 狛江'], indirect=True, ids=['plain-paths', 'unicode-spaces'])
 def test_actual_synthetic_a2_and_a3_with_only_gis_mocked(setup,monkeypatch):
-    # Only external GIS execution is mocked; A2 and pinned A3 run on synthetic data.
+    engine = runner.standard_voxcity_provenance()
+    assert engine["verified"], engine
+    monkeypatch.setattr(runner, "VOXCITY_VERSION", engine["version"])
+    monkeypatch.setattr(runner, "VOXCITY_COMMIT", engine["commit"])
+    # Select the standard pin in the synthetic child. The real CLI keeps its old pin.
+    child = """
+import runpy
+import sys
+from ouem.adapters import voxcity as adapter
+from ouem.komae_integration import standard_voxcity_provenance
+
+engine = standard_voxcity_provenance()
+assert engine["verified"], engine
+adapter.VOXCITY_VERSION = engine["version"]
+adapter.VOXCITY_COMMIT = engine["commit"]
+sys.argv = sys.argv[1:]
+main = runpy.run_path(sys.argv[0])["main"]
+main.__globals__.update(VERSION=engine["version"], PIN=engine["commit"])
+main()
+"""
+
     def mixed(command,log,**kwargs):
         if '--array-evidence' in command:
-            return ORIGINAL_EXECUTE(command,log,**kwargs)
+            return ORIGINAL_EXECUTE([command[0], "-c", child, *command[1:]], log, **kwargs)
         return setup.execute(command,log,**kwargs)
     monkeypatch.setattr(runner,'execute',mixed)
     assert runner.run(setup.args)==0, setup.report.read_text(encoding='utf-8')

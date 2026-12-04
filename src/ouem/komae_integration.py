@@ -148,9 +148,9 @@ def checkpoint(root, identity, report):
             time.sleep(0.05 * 2 ** attempt)
 
 
-def voxcity_provenance():
+def _voxcity_provenance(expected_version, expected_commit):
     """Verify PEP 610 installation provenance and RECORD integrity, not upstream bytes."""
-    result = {"expected_version": VOXCITY_VERSION, "expected_commit": VOXCITY_COMMIT,
+    result = {"expected_version": expected_version, "expected_commit": expected_commit,
               "verified": False, "method": "PEP 610 VCS origin + installed source RECORD hashes",
               "limitation": "Not an independent comparison with the upstream Git tree."}
     try:
@@ -158,8 +158,8 @@ def voxcity_provenance():
         origin = json.loads(dist.read_text("direct_url.json") or "{}")
         vcs = origin.get("vcs_info", {})
         result.update(version=dist.version, commit=vcs.get("commit_id"), url=origin.get("url"))
-        if (dist.version != VOXCITY_VERSION or vcs.get("vcs") != "git"
-                or vcs.get("commit_id") != VOXCITY_COMMIT
+        if (dist.version != expected_version or vcs.get("vcs") != "git"
+                or vcs.get("commit_id") != expected_commit
                 or origin.get("url", "").lower().removesuffix(".git")
                 != "https://github.com/kunifujiwara/voxcity"
                 or origin.get("dir_info", {}).get("editable")):
@@ -184,6 +184,18 @@ def voxcity_provenance():
     except (OSError, ValueError, TypeError, metadata.PackageNotFoundError, Blocked) as exc:
         result["reason"] = str(exc)
     return result
+
+
+def voxcity_provenance():
+    """Verify the historical Komae pin used by saved-run tooling."""
+    return _voxcity_provenance(VOXCITY_VERSION, VOXCITY_COMMIT)
+
+
+def standard_voxcity_provenance():
+    """Verify the current project pin for new work and synthetic regressions."""
+    from ouem.runtime_evidence import STANDARD_VOXCITY_COMMIT, STANDARD_VOXCITY_VERSION
+
+    return _voxcity_provenance(STANDARD_VOXCITY_VERSION, STANDARD_VOXCITY_COMMIT)
 
 
 def environment():

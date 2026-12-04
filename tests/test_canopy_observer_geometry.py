@@ -12,8 +12,8 @@ from ouem.canopy_shadow_sensitivity import build_isotropic, geometry
 @pytest.fixture(scope="module", autouse=True)
 def pinned_source():
     from numba import set_num_threads
-    from ouem.komae_integration import voxcity_provenance
-    assert voxcity_provenance()["verified"]
+    from ouem.komae_integration import standard_voxcity_provenance
+    assert standard_voxcity_provenance()["verified"]
     set_num_threads(2)
 
 

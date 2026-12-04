@@ -194,7 +194,7 @@ def test_zero_effect_is_not_silently_reclassified_as_poc_success():
 
 
 @pytest.fixture
-def complete_scene(tmp_path,native,monkeypatch,request):
+def complete_scene(tmp_path,native,monkeypatch,request,standard_komae_runtime):
     """Actual authored source-H/DEM/evidence chain; engine and validators are real."""
     pts=[p for f in source_faces()['synthetic_tokyo'] for r in f for p in r]
     x,y=Transformer.from_crs(6668,6677,always_xy=True).transform(*pts[0][:2]);x,y=math.floor(x),math.floor(y)

@@ -13,6 +13,8 @@ PACKAGES = (
     'voxcity', 'numba', 'matplotlib', 'affine', 'pandas', 'pytest',
 )
 PUBLIC_VOXCITY_URL = 'https://github.com/kunifujiwara/VoxCity.git'
+STANDARD_VOXCITY_VERSION = '1.9.0'
+STANDARD_VOXCITY_COMMIT = '06f1d06791bdf57b09615f3c83d48192a783a518'
 
 
 def collect():

@@ -9,7 +9,7 @@ from ouem.synthetic_building_solar import run_synthetic_building_solar
 
 
 @pytest.fixture(scope='module')
-def analysis(tmp_path_factory):
+def analysis(tmp_path_factory, standard_source_h_runtime):
     root=tmp_path_factory.mktemp('synthetic-solar')
     standard,config,terrain=build_chain(root)
     before={p:p.read_bytes() for p in root.rglob('*') if p.is_file()}
