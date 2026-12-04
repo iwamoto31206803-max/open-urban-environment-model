@@ -6,6 +6,9 @@ import pytest
 
 from ouem import candidate_b_canopy as canopy
 from ouem.native.building.source_h_geometry import GeometryValidationError
+
+
+pytestmark = pytest.mark.usefixtures("standard_candidate_b_runtime")
 from test_compatibility_probe import snapshot
 
 

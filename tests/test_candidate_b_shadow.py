@@ -6,7 +6,7 @@ import rasterio
 
 from ouem import candidate_b_shadow as shadow
 from ouem.compatibility_probe import load_candidate
-from ouem.komae_integration import voxcity_provenance
+from ouem.komae_integration import standard_voxcity_provenance
 from ouem.native.building.source_h_geometry import GeometryValidationError
 from test_compatibility_probe import snapshot
 from test_candidate_b_e0_shadow import model
@@ -14,7 +14,7 @@ from test_candidate_b_e0_shadow import model
 
 @pytest.fixture(scope="module",autouse=True)
 def pin():
-    assert voxcity_provenance()["verified"]
+    assert standard_voxcity_provenance()["verified"]
 
 
 def test_true_south_axis_and_building_classification():
@@ -132,7 +132,8 @@ def test_bound_readonly_loader_and_hash_rejection(tmp_path):
         load_candidate(source,sha)
 
 
-def test_failed_input_has_no_completion_and_refuses_reuse(tmp_path):
+def test_failed_input_has_no_completion_and_refuses_reuse(tmp_path, monkeypatch):
+    monkeypatch.setattr(shadow, "voxcity_provenance", standard_voxcity_provenance)
     source,_=authored_t5(tmp_path)
     out=tmp_path/"output"
     report=shadow.run(source,out,report_sha256="0"*64)
@@ -149,6 +150,7 @@ def test_bad_start_is_rejected_by_probe(tmp_path):
 
 
 def test_write_failure_keeps_run_incomplete(tmp_path,monkeypatch):
+    monkeypatch.setattr(shadow, "voxcity_provenance", standard_voxcity_provenance)
     source,sha=authored_t5(tmp_path)
     arrays,meta,probe,report,watch=load_candidate(source,sha,observer_height=0.)
     # Isolate publication failure after a hand-authored successful load.

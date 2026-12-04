@@ -9,6 +9,9 @@ from rasterio import Affine
 from ouem import real_roof_terrain_voxel as t
 
 
+pytestmark = pytest.mark.usefixtures("standard_height_voxel_runtime")
+
+
 def vertical():
     return t.vertical_conditions(t.roof.VERTICAL, dict(vertical="CONDITIONAL", vertical_evidence=dict(
         ward_tp="INFERRED_FROM_SOURCE_LINEAGE", epoch="NOT_VERIFIED", accuracy="NOT_VERIFIED", datum_realization="NOT_VERIFIED")))

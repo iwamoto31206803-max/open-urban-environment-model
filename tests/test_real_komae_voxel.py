@@ -124,11 +124,12 @@ def test_public_voxcity_sloped_grid_and_export_readback(tmp_path):
     assert np.array_equal(np.load(output/'voxels.npy', allow_pickle=False), arrays['voxels'])
 
 
-def test_candidate_a_runner_with_complete_and_crossing_context(tmp_path, monkeypatch):
+def test_candidate_a_runner_with_complete_and_crossing_context(tmp_path, monkeypatch, standard_voxcity_runtime):
     from ouem import kunitachi_candidate_a as candidate
     from ouem.height_envelope import GridSpec
     from ouem.consumers.source_h_standard import Watch
 
+    standard_voxcity_runtime(candidate)
     x0, y0 = -35174, -33593
     domain = (x0, y0, x0+24, y0+24)
     target = (x0+4, y0+4, x0+20, y0+20)

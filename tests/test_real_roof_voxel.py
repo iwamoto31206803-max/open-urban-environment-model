@@ -8,6 +8,9 @@ import pytest
 from ouem import real_roof_voxel as r
 
 
+pytestmark = pytest.mark.usefixtures("standard_height_voxel_runtime")
+
+
 def fixture(top=(12.49, 13.5), ground=(10., 10.2)):
     grid = r.roof.geometry.GridSpec((0, 0, 3, 1))
     ring = [[0,0,ground[0]], [2,0,ground[1]], [2,1,ground[1]], [0,1,ground[0]], [0,0,ground[0]]]

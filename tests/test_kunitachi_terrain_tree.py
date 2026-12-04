@@ -10,7 +10,8 @@ from ouem import height_envelope as env, kunitachi_terrain_tree as runner
 from test_height_envelope import inputs  # Reuse the existing synthetic source bindings.
 
 
-def test_saved_envelope_to_npz(tmp_path, inputs, monkeypatch):
+def test_saved_envelope_to_npz(tmp_path, inputs, monkeypatch, standard_voxcity_runtime):
+    standard_voxcity_runtime(runner)
     from numba import get_num_threads, set_num_threads
 
     grid = env.GridSpec.from_study_area(inputs["study_area"])

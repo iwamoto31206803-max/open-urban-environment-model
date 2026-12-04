@@ -84,7 +84,7 @@ native-library or external Converter dependency.
 | Classification | Imports / evidence |
 |---|---|
 | Standard library | Examples: importlib.metadata, json, pathlib, platform, sys, ast, subprocess, unittest, sqlite3, xml. No new external dependency for the report. |
-| Declared direct runtime | numpy, rasterio, geopandas, shapely, pyproj, scipy, voxcity: the seven dependencies in [pyproject](../../pyproject.toml). Build-only setuptools>=68 is separate. VoxCity remains pinned at `fa212656305328a9a657973bae26f352bfe813bc`. |
+| Declared direct runtime | numpy, rasterio, geopandas, shapely, pyproj, scipy, voxcity: the seven dependencies in [pyproject](../../pyproject.toml). Build-only setuptools>=68 is separate. Consult pyproject for the current VoxCity pin and the [compatibility record](../experiments/VOXCITY_190_COMPATIBILITY_20261204.md) for the tested scope. |
 | Currently transitive, imported by source | affine (rasterio and VoxCity metadata), matplotlib and numba (VoxCity metadata), pandas (GeoPandas and VoxCity metadata). pandas appears in canopy experiments/integration; Numba in CPU runners and synthetic tests. This observation is based on installed distribution Requires-Dist, not a guarantee of all future resolver outcomes. |
 | GIS-only | osgeo, qgis: separate GDAL/QGIS workers, standalone helpers and conditional tests. Do not add them to OUEM requirements to remove skips. Rasterio's GDAL use does not imply osgeo Python bindings are available. |
 | Test-only | pytest is explicitly installed by CI, not a project runtime declaration. trimesh is directly imported by a synthetic observer test and currently provided by VoxCity's metadata dependency. unittest/mock are stdlib. |

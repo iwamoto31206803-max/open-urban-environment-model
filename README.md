@@ -253,8 +253,11 @@ The [closeout housekeeping audit](docs/planning/OUEM_B1_Closeout_Housekeeping_Au
 records retained historical paths and future maintenance candidates; no cleanup
 or prerequisite refactor is required to declare this bounded technical milestone.
 
-Use Python 3.10+ and the repository OUEM virtual environment. VoxCity 1.7.0 remains
-pinned in [pyproject.toml](pyproject.toml); its source is not vendored.
+Use Python 3.10–3.13 and the repository OUEM virtual environment.
+[pyproject.toml](pyproject.toml) pins VoxCity 1.9.0 for new runs. Reproduce
+historical 1.7.0 experiments in their recorded environment and checkout.
+See the [compatibility record](docs/experiments/VOXCITY_190_COMPATIBILITY_20261204.md)
+for the tested scope and commands for each environment.
 
 ```shell
 python -m pip install -e .

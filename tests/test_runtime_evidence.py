@@ -1,6 +1,7 @@
 """Safety and failure visibility of metadata-only CI reporting."""
 import builtins
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -9,6 +10,19 @@ from ouem import runtime_evidence as m
 
 
 COMMIT = 'fa212656305328a9a657973bae26f352bfe813bc'
+
+
+def test_standard_install_matches_project_pin_and_legacy_gate_stays_closed():
+    from ouem.komae_integration import standard_voxcity_provenance, voxcity_provenance
+
+    project = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    assert f'"voxcity @ git+{m.PUBLIC_VOXCITY_URL}@{m.STANDARD_VOXCITY_COMMIT}"' in project
+    current = standard_voxcity_provenance()
+    assert current["verified"], current
+    assert (current["version"], current["commit"]) == (m.STANDARD_VOXCITY_VERSION, m.STANDARD_VOXCITY_COMMIT)
+    historical = voxcity_provenance()
+    assert historical["expected_version"] == "1.7.0" and historical["expected_commit"] == COMMIT
+    assert not historical["verified"]
 
 
 @pytest.fixture

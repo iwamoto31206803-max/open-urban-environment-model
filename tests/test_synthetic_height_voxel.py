@@ -10,6 +10,9 @@ from ouem import synthetic_height_distribution as d
 from ouem import synthetic_height_voxel as v
 
 
+pytestmark = pytest.mark.usefixtures("standard_height_voxel_runtime")
+
+
 def source(sid="a",bounds=(0,0,2,2),plane=lambda x,y:10.,face_bounds=None):
     xy=box(*(face_bounds or bounds)).exterior.coords
     face=d.Face("roof",(tuple((x,y,plane(x,y)) for x,y in xy),))

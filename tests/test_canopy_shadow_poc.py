@@ -8,9 +8,9 @@ from ouem.canopy_shadow_poc import (relative_grids, build_pair, irradiance,
 
 @pytest.fixture(scope="module", autouse=True)
 def pinned_engine():
-    from ouem.komae_integration import voxcity_provenance
+    from ouem.komae_integration import standard_voxcity_provenance
     from numba import set_num_threads
-    assert voxcity_provenance()["verified"]
+    assert standard_voxcity_provenance()["verified"]
     set_num_threads(2)
 
 

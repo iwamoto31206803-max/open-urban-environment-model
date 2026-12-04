@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 
 PIN = "fa212656305328a9a657973bae26f352bfe813bc"
+VERSION = "1.7.0"
 
 
 def json_safe(value):
@@ -116,8 +117,8 @@ def main():
         process_grid,
     )
 
-    if getattr(voxcity, "__version__", None) != "1.7.0":
-        raise RuntimeError("VoxCity 1.7.0 is required")
+    if getattr(voxcity, "__version__", None) != VERSION:
+        raise RuntimeError(f"VoxCity {VERSION} is required")
     result = adapt_standard_to_voxcity(
         args.standard_building, args.standard_terrain, args.adapter_output,
         meshsize=args.meshsize,
@@ -262,7 +263,7 @@ def main():
         int(row.voxcity_id): str(row.ouem_id) for row in gdf.itertuples()
     }
     report = json_safe({
-        "voxcity_version": "1.7.0", "voxcity_commit": PIN,
+        "voxcity_version": VERSION, "voxcity_commit": PIN,
         "input_buildings": int(len(gdf)), "building_id_grid_produced": bool(ids.size),
         "building_voxels_produced": bool(np.any(voxels == building_code)),
         "ids_present": sorted(present), "ids_expected": sorted(expected),
