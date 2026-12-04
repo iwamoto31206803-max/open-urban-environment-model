@@ -1,6 +1,6 @@
 # R2初回限定実証 — 国立96 mのCHMv2樹冠配置
 
-**HAGでの配置・二つのシナリオの保存復元まで成立。実データB1/B2は地盤基準の判断待ちでBLOCKED。** [Issue #257](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/257)の範囲で、基準main `7acd9528c93c1ca54488a56c5792473851f08214`、GEEKOM-A6上で実行した。CHM由来の推定・技術結果。科学的妥当性、正式Acceptance、派生成果の個別利用許諾は未判定。[第2世代設計 §3–5](../OUEM_Concept_Architecture_v0.5.md#3-canopy-envelope) [R1総合終了記録](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/255#issuecomment-7393614406)
+**HAGでの配置・保存復元を経て、採用版1.9.0で実データCPU B1/B2とGIS読戻しを確認した。** 初回は基準main `7acd9528c93c1ca54488a56c5792473851f08214`、GEEKOM-A6上で保存まで実行し、地盤基準のオーナー判断まで実データB1/B2を保留した。以下に初回の証拠を残し、後段の[再開後の実データCPU評価](#再開後の実データcpu評価)に結果を記録する。科学的妥当性、正式Acceptance、派生成果の個別利用許諾は未判定。[Issue #257](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/257) [第2世代設計 §3–5](../OUEM_Concept_Architecture_v0.5.md#3-canopy-envelope) [R1総合終了記録](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/255#issuecomment-7393614406)
 
 ## 対象と入力
 
@@ -60,3 +60,57 @@ $out = 'data/work/r2-257-new-run'
 | `diagnostics.npz` | `c4f7014b7e199b4c47085b85658edf47f950ab751b8c48a11ee32b5e7bc88570` |
 | `section.png` | `d2ce3703e754e104416981b49fecb3a7a93b4f3fe7bbd0148ffe10f6e75c7fb0` |
 | `readback.json` | `a41834dce44c287eb1f23fded61db87a9639f5c2cd7d1388204a54e0b958a733` |
+
+## 再開後の実データCPU評価
+
+採用済みmain `9399c8958277397d2f8536817afb88f5c3d41bf7` をPR #258に取り込み、上の国立96 mのCurrent／No-CanopyをそのままCPU評価した。樹冠配置は最終地盤占有上面基準のHAG、CR=.60、AIR-only。旧1.7.0の樹冠試行入口と成果を再現用に残し、[新規評価入口](../../src/ouem/r2_cpu_evaluation.py)は採用版の導入元・固定commit・RECORDを検査する。GEEKOM-A6 Windows、Python 3.11.9、Numba 0.68.1、2 threads。VoxCity 1.9.0 `06f1d06791bdf57b09615f3c83d48192a783a518` の実行ソース142件をRECORDで照合。VoxCityGML 0.3.0 `19628c033b1cbbbdee80fe781f516672765d1eee` は #259 の上流監査とRECORDに対し29件一致。両旧環境のパッケージ一覧と保護対象SHAを実行後に再照合した。[再開承認](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/257#issuecomment-7411622612) [1.9.0互換性記録](VOXCITY_190_COMPATIBILITY_20261204.md)
+
+### 入力と比較条件
+
+- R1ベースと前表のCurrent／No-Canopy／診断NPZを復元。全ての実XY・底面70.66 m、21層、補間DEM・占有・建物・土地被覆を再照合。CurrentのTREE 1,917個／653列をAIRへ戻した配列はNo-Canopyと完全一致した。
+- 元CHMv2 COGを実中心で再サンプルし、9,216点で保存値・有効性と一致した。取得記録と公式撮影日GeoJSONをquadkey `1330021122` および各SHAで結合し、全点が2020-02-09の画像と再確認。NPZに元HAG上端 `H` と推定下端 `0.4H`、元TIN連続基準の絶対Z、配置に使った座面上の上下端Z、実TREEの上下端と層区間を保持した。配置用HAGはHDF5の樹冠配列にも全点一致。実占有は丸め済み半開区間と元AIRの積に全配列で一致した。
+- B1は `get_direct_solar_irradiance_map`、人工方位135°・高度35°、DNI 800 W/m²、k=.6、LAD=1。保存回転角−0.220354°を用いた格子軸（南北、東西、鉛直）方向は `(-0.5814513, 0.5769960, 0.5735764)`。水平面瞬間直達強度を計算し、低減量はNo-Canopy−Current。
+- B2は `get_view_index(mode=None, hit_values=(-2,), inclusion_mode=True, fast_path=False)`、k=.5、LAD=1。上流genericの格子方向120方位（0°〜357°、3°刻み）×20仰角（−30°〜+30°、両端を含む）を等重みで使用。無次元weighted first-TREE view indexで、写真の緑画素率は今回の評価対象外。
+- 両指標は屋上除外、要求高1.5 m。同じCPUの下から最初の地表遷移を独立に再構成し、最初のAIR／TREE層に `int(1.5/1.0)` を加えたk、実中心XYZと採否を保存診断・全API出力の有限マスクに照合した。CurrentのAIR／TREE起点は全域4,610／177、中央1,009／69。No-Canopyでは全有効点がAIR起点。観測Zは元TINから1.058〜2.914 m。
+
+### 評価値と領域
+
+96 m全域で計算後、中央48 m（south-upの行列 `[24:72,24:72]`）を主要報告ROIとした。
+
+| 範囲 | 共通有効／除外 | B1平均 Current／No-Canopy | B1平均低減／正の低減点 | B2平均 Current | B2対照の有効ゼロ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 中央48 m | 1,078／1,226 | 193.956／194.952 W/m² | 0.996 W/m²／8点 | 0.042107 | 1,078 |
+| 全96 m | 4,787／4,429 | 223.685／243.378 W/m² | 19.692 W/m²／297点 | 0.033068 | 4,787 |
+
+B1の両シナリオの値は0〜458.861 W/m²、低減は全有効点で非負。中央の低減中央値0、最大403.418 W/m²。B2 Currentの中央は中央値0.014334、最大0.255775、有効ゼロ98点（全域595点）。両指標の対照・有効ゼロをNaNの除外と区別し、元の有限値を保存。範囲外・マスク不一致・負の低減・B2対照非ゼロのテストを追加し、補正やclampを使わなかった。既存B1/B2合成sanityを含む関連pytestは71件通過、Agg描画・非推奨警告36件。
+
+既知遮蔽物上端90.66 mに届く前のB1側面退出候補は中央0／1,078、全域889／4,787。B2の箱の幾何診断では、中央でも1,016,518／2,587,200（39.3%）が側面に到達可能で、近水平の258,720組は全てその候補。遮蔽前に箱と比較した結果で、実際の退出率や外部遮蔽物の支持を表さない。R1の読込20 m余白の外部占有は保存格子に入っていない。中央の集計も有限モデルの技術値とする。正式Acceptanceと科学的妥当性は **NOT_VERIFIED**。
+
+### GIS・反復・再実行
+
+五つの指標GeoTIFFに加え、樹冠列・共通観測点マスク・実観測Z／起点クラス・中央ROI・B1既知上端支持・B2箱側面率の計12枚を出力した。EPSG:6677、北側を先頭に行反転、実中心に合わせた表示affineの最大残差1.91 µm。再標本化せず、別プロセスのRasterioと、分離したOSGeo4W GDAL 3.13.3の実ファイル読戻しでCRS・軸・セル中心・全値・NoDataマスクを照合した。可視化 `evaluation.png` は5つの指標と樹冠・建物・観測点の分布を示す。青枠は中央ROI、指標パネルの灰色はNaN。
+
+結果は `data/work/r2-257-cpu-v190-a/` と `-b/` に保存した。2回で12 TIFF、NPZ、PNGの14成果がすべてSHA一致。処理時間12.52／7.70秒、ピーク作業セット408,260,608／356,569,088 bytes。初回B1 Current／No-Canopyは2.289／0.00045秒、B2 Current／No-Canopyは1.938／0.502秒。時刻とキャッシュ状態の異なる単発値。全入力と出力SHA、API設定、段階別時間、配布元の版・来歴は各 `report.json` に保存した。
+
+| 再評価の主な成果 | SHA-256 |
+| --- | --- |
+| `diagnostics.npz` | `7baa335033a3cded3b9f0c2930304609ba3f48f15d4180e3bc9af0a06af33366` |
+| `b1_reduction.tif` | `ab4c79866f6ae61cb8cf67ba6562c942402b1cf203adb4d6d76159fd6ae95794` |
+| `b2_current.tif` | `80cf8ac7da68d4c7c62e1571b3702d5a96f9c7865a9ffa0c8825bb9b8c22fe3d` |
+| `b2_no_canopy.tif` | `723958409fb4ee0acc50999e09339b32e310dad6649bd743584033bc0c30f9f4` |
+| `evaluation.png` | `daebd8aa1f1681e14000120be8aa35b02495ac473b3e350c183f6ac8f7d945ee` |
+| `-b/gdal_readback.json` | `a455f8746e860fce8e38a8ec77150b929639b651d66a68e97a983fb903d067ad` |
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path src).Path
+$env:NUMBA_NUM_THREADS = '2'
+$env:NUMBA_CACHE_DIR = "$PWD/data/work/r2-257-v190-cache"
+$env:MPLBACKEND = 'Agg'
+$python = 'data/work/voxcity-190-259/code/.venv/Scripts/python.exe'
+$out = 'data/work/r2-257-cpu-v190-new'
+& $python -B -m ouem.r2_cpu_evaluation run data/work/r1-253/run-b/model.h5 `
+    data/work/r2-257-kunitachi-c data/work/r2-257-kunitachi-date-1330021122.geojson `
+    data/work/voxcity-190-259/installed-source-comparison.json $out
+if ($LASTEXITCODE) { throw 'R2 CPU evaluation failed' }
+& $python -B -m ouem.r2_cpu_evaluation read $out
+```

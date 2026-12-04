@@ -13,7 +13,7 @@ The main design path uses PLATEAU buildings and TIN terrain with VoxCityGML.
 See the bounded R1 demonstrations in
 [Kunitachi](docs/experiments/R1_CITYGML_BASE_CITY_20261203.md) and
 [Komae](docs/experiments/R1_CITYGML_LOD2_KOMAE_20261204.md), and the
-[R2 canopy placement trial](docs/experiments/R2_CHMV2_CANOPY_TRIAL_20261204.md).
+[R2 canopy placement and CPU evaluation](docs/experiments/R2_CHMV2_CANOPY_TRIAL_20261204.md).
 
 [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md) retains the Generation 1 design and inherited
 B1/B2 definitions. [Roadmap v0.2](docs/planning/OUEM_Integrated_Roadmap_v0.2.md)
