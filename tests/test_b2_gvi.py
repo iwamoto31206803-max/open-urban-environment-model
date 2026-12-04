@@ -141,7 +141,8 @@ def test_real_public_api_fixed_settings_and_cleanup(monkeypatch):
     np.testing.assert_array_equal(voxels, before)
 
 
-def test_full_compute_then_crop_and_raster_roundtrip(tmp_path, monkeypatch):
+def test_full_compute_then_crop_and_raster_roundtrip(tmp_path, monkeypatch, standard_voxcity_runtime):
+    standard_voxcity_runtime(m)
     root = b1_run(tmp_path)
     before = inventory(root)
     seen = []

@@ -7,6 +7,9 @@ from rasterio import Affine
 from ouem import real_roof_shadow as s
 
 
+pytestmark = pytest.mark.usefixtures("standard_height_voxel_runtime")
+
+
 def sample(flat=True,bounds=(-12,-12,12,12)):
     grid=s.roof.geometry.GridSpec(bounds)
     x,y=grid.centres()

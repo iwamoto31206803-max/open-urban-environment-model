@@ -10,6 +10,9 @@ from ouem.native.building.source_h_geometry import GeometryValidationError
 from test_candidate_b_solar import scene as source_scene
 
 
+pytestmark = pytest.mark.usefixtures("standard_candidate_b_runtime")
+
+
 @pytest.fixture
 def inputs(source_scene, tmp_path, monkeypatch):
     current, absent, a, grid, _, _, xy, d0 = source_scene

@@ -7,6 +7,9 @@ import rasterio
 
 from ouem import candidate_b_canopy_run as m
 from ouem.native.building.source_h_geometry import GeometryValidationError
+
+
+pytestmark = pytest.mark.usefixtures("standard_candidate_b_runtime")
 from test_candidate_b_canopy import authored
 
 

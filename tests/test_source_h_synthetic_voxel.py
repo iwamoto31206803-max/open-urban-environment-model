@@ -1,9 +1,13 @@
 """Actual pinned raster + Voxelizer integration; no fabricated 3D outputs."""
 import numpy as np
+import pytest
 from pyproj import Transformer
 
 from integration.source_h_25d_fixture import build_chain
 from ouem.adapters import source_h_synthetic_voxel as a
+
+
+pytestmark = pytest.mark.usefixtures("standard_source_h_runtime")
 
 
 def execute(tmp_path):

@@ -13,6 +13,7 @@ from ouem.adapters.source_h_synthetic import adapt_synthetic_source_h
 from ouem.native.building.source_h_geometry import require
 
 PIN = 'fa212656305328a9a657973bae26f352bfe813bc'
+VERSION = '1.7.0'
 
 
 @dataclass
@@ -44,7 +45,7 @@ def voxelize_synthetic_source_h(standard_manifest, artifact_root, study_area_con
     from voxcity.generator.voxelizer import Voxelizer, NUMBA_AVAILABLE
 
     direct = json.loads(distribution('voxcity').read_text('direct_url.json'))
-    require(version('voxcity')=='1.7.0' and direct.get('vcs_info',{}).get('commit_id')==PIN,
+    require(version('voxcity')==VERSION and direct.get('vcs_info',{}).get('commit_id')==PIN,
             'voxcity','installed version/direct-URL commit must match pin')
     model = adapt_synthetic_source_h(standard_manifest,artifact_root,study_area_config,
         terrain=terrain,synthetic_source_ids=synthetic_source_ids)

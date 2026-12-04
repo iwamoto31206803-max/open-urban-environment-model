@@ -15,7 +15,7 @@ dependencies = [
   "shapely>=2.0",
   "pyproj>=3.6",
   "scipy>=1.10",
-  "voxcity @ git+https://github.com/kunifujiwara/VoxCity.git@fa212656305328a9a657973bae26f352bfe813bc",
+  "voxcity @ git+https://github.com/kunifujiwara/VoxCity.git@06f1d06791bdf57b09615f3c83d48192a783a518",
 ]
 
 [project.scripts]
