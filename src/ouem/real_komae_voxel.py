@@ -1,22 +1,13 @@
-"""Bounded real Komae Building + Terrain experiment on the actual VoxCity grid."""
-import argparse
-from datetime import datetime, timezone
-import json
-from pathlib import Path
-import sys
-import time
+"""Source-H voxel geometry used by retained models and diagnostics."""
 
 import geopandas as gpd
 import numpy as np
 from pyproj import Transformer, Geod
 import rasterio
-from affine import Affine
 from shapely import transform
 from shapely.geometry import Polygon, box
 
-from ouem.e2e_config import ROI, DOMAIN, Extent, configured_arguments
-from ouem.consumers.source_h_standard import Watch, validate_source_h_standard, SOURCE_H_PROFILE
-from ouem.consumers._source_h_geometry import read_standard
+from ouem.e2e_config import DOMAIN, Extent
 from ouem.standardize.building import deterministic_ouem_id
 from ouem.standardize.building.source_h_geometry import as_shape, points
 from ouem.native.building.source_h_geometry import require
@@ -24,8 +15,11 @@ from ouem.adapters.voxcity import (
     VoxCityAdapterError, _repair_post_crs, build_normalized_footprint, numeric_id_mapping,
     derive_attributes, projected_area_for_comparison,
 )
-from ouem.komae_integration import environment, voxcity_provenance
-from ouem.real_komae_source_h import digest, distribution, write
+from ouem.real_komae_source_h import distribution
+
+
+if __name__ == '__main__':
+    raise SystemExit("The Generation 1 Voxel runner has retired. See historical replay in README.md.")
 
 
 def sample_dem(path, lons, lats):
@@ -410,144 +404,3 @@ def execute_model(features, terrain, *, rectangle=None, extent=None, processing_
                   effective_dem=effective, effective_ground_H=conditioned, ground_indices=ground_indices,
                   centre_lon=geom['lons'], centre_lat=geom['lats'], centre_x=x, centre_y=y, roi_mask=roi_mask)
     return arrays, metadata, frame, cells
-
-
-def export_outputs(run, arrays, metadata, frame, cells):
-    write(run/'grid.json', metadata['grid'])
-    for name, array in arrays.items():
-        with (run/(name+'.npy')).open('xb') as stream: np.save(stream, array, allow_pickle=False)
-        require(np.array_equal(array, np.load(run/(name+'.npy'), allow_pickle=False)), 'readback', name)
-    write(run/'building_segments.json', dict(shape=list(arrays['building_ids'].shape), cells=cells))
-    frame.to_file(run/'whole_building_footprints.geojson', driver='GeoJSON')
-    # An exact affine exists in lon/lat. Write rows north-to-south by reversing
-    # u, with columns along v. EPSG:6677 needs nonlinear reprojection; avoid a
-    # misleading projected affine. Original uv arrays remain authoritative.
-    g = metadata['grid']; origin = np.asarray(g['origin_lonlat']); u = np.asarray(g['u_step_lonlat']); v = np.asarray(g['v_step_lonlat'])
-    start = origin+arrays['terrain_H'].shape[0]*u
-    transform = Affine(v[0], -u[0], start[0], v[1], -u[1], start[1])
-    for name in ('terrain_H', 'effective_ground_H', 'building_ids', 'building_heights', 'roi_mask'):
-        raster = arrays[name][::-1, :].copy()
-        if raster.dtype == bool: raster = raster.astype('uint8')
-        with rasterio.open(run/(name+'.tif'), 'w', driver='GTiff', width=raster.shape[1], height=raster.shape[0],
-                           count=1, dtype=raster.dtype, crs='EPSG:4326', transform=transform) as ds:
-            ds.write(raster, 1)
-            ds.update_tags(layout='row reversed u; column v; exact engine lon/lat affine', source='experimental MODEL diagnostic; not Standard')
-        with rasterio.open(run/(name+'.tif')) as ds:
-            require(np.array_equal(ds.read(1), raster), 'GeoTIFF.readback', name)
-    import matplotlib
-    matplotlib.use('Agg')
-    import matplotlib.pyplot as plt
-    from matplotlib.colors import ListedColormap, BoundaryNorm
-    fig, axes = plt.subplots(1, 3, figsize=(14, 4))
-    for ax, key, title in zip(axes, ('terrain_H', 'building_ids', 'building_heights'), ('Raw Terrain H', 'VoxCity owner ID', 'Relative Building height')):
-        im = ax.imshow(arrays[key], origin='lower', interpolation='nearest')
-        ax.contour(arrays['roi_mask'], levels=[.5], colors='red', linewidths=1)
-        ax.set_title(title); ax.set_xlabel('v / approximately east'); ax.set_ylabel('u / approximately north')
-        fig.colorbar(im, ax=ax)
-    fig.tight_layout(); fig.savefig(run/'plan.png', dpi=150); plt.close(fig)
-    occupied = np.argwhere(arrays['building_ids'] > 0)
-    cut = int(np.median(occupied[:, 1]))
-    d0 = g['D0_effective_H_m']
-    fig, ax = plt.subplots(figsize=(11, 4))
-    ax.imshow(arrays['voxels'][:, cut, :].T, origin='lower', aspect='auto', interpolation='nearest',
-              extent=[0, arrays['voxels'].shape[0], d0, d0+arrays['voxels'].shape[2]],
-              cmap=ListedColormap(['#db8e34', '#775c44', '#ffffff', '#80a565']),
-              norm=BoundaryNorm([-3.5, -2, -.5, .5, 1.5], 4))
-    ax.plot(np.arange(arrays['terrain_H'].shape[0])+.5, arrays['terrain_H'][:, cut], label='raw DEM H', color='blue')
-    ax.plot(np.arange(arrays['terrain_H'].shape[0])+.5, arrays['effective_ground_H'][:, cut], label='engine conditioned ground H', color='red')
-    ax.set_title(f'Actual VoxCity section v={cut}; nominal index-edge H; ground +1 layer retained')
-    ax.set_xlabel('u / approximately north'); ax.set_ylabel('H (m)'); ax.legend()
-    fig.tight_layout(); fig.savefig(run/'section.png', dpi=150); plt.close(fig)
-    metadata['section_fixed_v_index'] = cut
-    metadata['GeoTIFF'] = dict(crs='EPSG:4326', affine=list(transform)[:6],
-                               array_mapping='raster[row,col] = uv[n_u-1-row,col]; exact geographic affine, not a regular EPSG:6677 grid')
-
-
-def run(args):
-    config = getattr(args, 'config', None)
-    extent = config.extent if config else Extent()
-    if config:
-        config = config.prepare('voxel')
-        args = config.arguments('voxel')
-    run_dir = args.run_dir.resolve(); run_dir.mkdir()  # no overwrite/resume
-    report = dict(status='RUNNING', source_h_eligibility='NOT_ESTABLISHED', formal_acceptance='NOT_VERIFIED',
-                  phase5_gates=dict.fromkeys(('A1','A2','A3','A4'), 'OPEN'), started_at=datetime.now(timezone.utc).isoformat())
-    started = time.perf_counter()
-    watch = None
-    try:
-        report['environment'] = environment()
-        require(report['environment']['voxcity']['verified'], 'VoxCity', 'fixed engine provenance failed')
-        consumer = validate_source_h_standard(args.building_manifest.resolve(), args.artifact_root.resolve(),
-                    SOURCE_H_PROFILE, study_area_config=args.study_area.resolve())
-        report['consumer'] = consumer
-        require(consumer['technical_validation'] == 'PASS', 'Consumer', str(consumer['issues']))
-        watch = Watch(args.artifact_root.resolve())
-        if config:
-            config.capture(watch)
-            report['run_config'] = config.record()
-        manifest = None
-        for key, identity in consumer['artifacts'].items():
-            value = watch.capture(key, identity['path'], identity['sha256'], identity['size_bytes'], json_data=key == 'standard_manifest')
-            require(watch.identities[key] == identity, key, 'changed since Consumer observation')
-            if key == 'standard_manifest': manifest = value
-        require(manifest is not None, 'manifest', 'missing Standard record')
-        for key, path in (('terrain_manifest', args.terrain.with_suffix('.tif.manifest.json')), ('terrain', args.terrain),
-                          ('roi_definition', Path(sys.modules['ouem.e2e_config'].__file__)),
-                          ('implementation', Path(__file__))):
-            value = watch.capture(key, path.resolve().relative_to(watch.root).as_posix(), json_data=key == 'terrain_manifest')
-            if key == 'terrain_manifest': terrain_meta = value
-        require(terrain_meta['schema'] == 'ouem-standard-terrain-manifest/v0.1' and
-                terrain_meta['standard']['sha256'] == watch.identities['terrain']['sha256'] and
-                terrain_meta['standard']['crs'] == 'EPSG:6677', 'Terrain', 'manifest/hash/CRS mismatch')
-        require(terrain_meta['vertical_reference']['status'] in ('source-declared', 'verified') and
-                terrain_meta['vertical_reference']['name'] == 'T.P. (Tokyo Peil / Tokyo Bay mean sea level)' and
-                bool(terrain_meta['vertical_reference']['source']) and manifest['vertical_crs'] == 'EPSG:6695',
-                'vertical', 'explicit Komae source-declared H/T.P. compatibility required')
-        features = read_standard(watch.resolve(manifest['standard_output']['path']), 'building')
-        coordinates = np.asarray([p for tree, _, _ in features.values() for p in points(tree)])
-        building_bounds = [float(coordinates[:, 0].min()), float(coordinates[:, 1].min()),
-                           float(coordinates[:, 0].max()), float(coordinates[:, 1].max())]
-        with rasterio.open(args.terrain) as ds:
-            terrain_bounds = list(ds.bounds)
-        require(box(*building_bounds).intersects(box(*terrain_bounds)),
-                'preflight.overlap', 'Building/Terrain horizontal extents do not overlap')
-        require(box(*manifest['study_area']['extent']).covers(box(*extent.domain)) and box(*extent.domain).covers(box(*extent.analysis)),
-                'domain', 'existing ROI/domain must lie inside study area')
-        report['preflight'] = dict(status='PASS', standard_features=len(features), ROI=list(extent.analysis), domain=list(extent.domain),
-                                   building_manifest=manifest['standard_output'], terrain_vertical=terrain_meta['vertical_reference'],
-                                   building_bounds=building_bounds, terrain_bounds=terrain_bounds, horizontal_overlap=True)
-        arrays, meta, frame, cells = execute_model(features, args.terrain.resolve(), extent=extent)
-        watch.unchanged()
-        export_outputs(run_dir, arrays, meta, frame, cells)
-        report.update(model=meta, status='COMPLETED', input_artifacts=watch.identities)
-        watch.unchanged()
-        require(voxcity_provenance() == report['environment']['voxcity'], 'engine', 'engine changed during run')
-        report['input_immutability'] = 'PASS'
-    except Exception as exc:
-        report.update(status='FAILED', error=str(exc))
-        raise
-    finally:
-        report['elapsed_seconds'] = time.perf_counter()-started
-        report['completed_at'] = datetime.now(timezone.utc).isoformat()
-        report['outputs'] = {p.name: dict(sha256=digest(p), size_bytes=p.stat().st_size) for p in run_dir.iterdir() if p.is_file()}
-        write(run_dir/'report.json', report)
-        with (run_dir/'RESULTS.md').open('x', encoding='utf-8') as stream:
-            stream.write(f"# Real Komae Building + Terrain VoxCity\n\nStatus: {report['status']}\n\n"
-                         "See report.json for fresh Consumer, input fingerprints, actual grid, ID/ground/roof and scalar voxel QA.\n\n"
-                         "![Plan](plan.png)\n\n![Section](section.png)\n\n"
-                         "No canopy/solar. Eligibility NOT_ESTABLISHED; formal acceptance NOT_VERIFIED; Phase 5 gates OPEN.\n")
-    if config:
-        config.seal_voxel()
-    return report
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path)
-    for key in ('run-dir', 'building-manifest', 'terrain', 'study-area', 'artifact-root'):
-        parser.add_argument('--'+key, type=Path)
-    run(configured_arguments(parser, parser.parse_args(), 'voxel'))
-
-
-if __name__ == '__main__':
-    main()

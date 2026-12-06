@@ -1,5 +1,7 @@
 # Real Komae Building + Terrain VoxCity experiment
 
+> The producer entry has retired. Use [historical replay](../../../README.md#historical-replay) for the recorded commands and fixed revision below.
+
 This bounded experimental source-H lane reuses PR #97 artifacts and the fixed
 VoxCity 1.7.0 public raster/voxel APIs. [Executed results](RESULTS.md).
 It does not broaden the accepted v0.1 Adapter's manifest whitelist, change any

@@ -1,5 +1,7 @@
 # Real Komae three-element direct-solar PoC
 
+> The Solar producer has retired. Use [historical replay](../../../README.md#historical-replay) for the recorded execution commands. The saved-run GIS tools remain available.
+
 Bounded exploratory integration on the actual PR #98 grid.
 [Executed results](RESULTS.md). No new Standard, eligibility, acceptance,
 Phase 5 gate or generic model framework.

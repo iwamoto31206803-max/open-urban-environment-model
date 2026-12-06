@@ -22,13 +22,6 @@ def standard_candidate_b_runtime(standard_voxcity_runtime):
 
 
 @pytest.fixture
-def standard_komae_runtime(standard_voxcity_runtime):
-    from ouem import real_komae_solar, real_komae_voxel
-
-    standard_voxcity_runtime(real_komae_solar, real_komae_voxel)
-
-
-@pytest.fixture
 def standard_height_voxel_runtime(monkeypatch):
     """Run the shared numeric core in authored tests with today's exact project pin."""
     from ouem import synthetic_height_voxel
