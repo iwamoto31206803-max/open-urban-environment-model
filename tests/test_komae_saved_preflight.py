@@ -19,7 +19,7 @@ def fixture(tmp_path, monkeypatch):
     def forbidden(*args, **kwargs):
         pytest.fail("model execution or data parser called")
 
-    for name in ("run", "integrate_canopy", "solar_pair", "export", "preflight", "sample_canopy"):
+    for name in ("integrate_canopy", "solar_pair", "sample_canopy"):
         monkeypatch.setattr(solar, name, forbidden)
 
     grid = {"shape": [128, 128, 27], "layout": "uv_m/SOUTH_UP",

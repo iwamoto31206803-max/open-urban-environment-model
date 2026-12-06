@@ -22,9 +22,8 @@ do not authorize new runs or replace the conditions in the owning procedure.
 |---|---|
 | Build or reuse a Generation 2 Base City and run or verify CPU B1/B2 | [R3 run guide](../../docs/experiments/R3_COMMON_E2E_20261206.md#再実行と証拠) |
 | Select the OUEM or separate GIS runtime | [Runtime boundary](#runtime-boundary), [runtime architecture](../../docs/architecture.md) |
-| Use prepared inputs for Generation 1 configured B1 Voxel / Solar | [Voxel configuration procedure](../../docs/experiments/real_komae_voxel/README.md#configurable-reuse-v02-phase-2), [Solar configuration procedure](../../docs/experiments/real_komae_solar/README.md#configurable-reuse) |
 | Inspect saved B1 GIS outputs | [Solar QML / manifest](../../docs/experiments/real_komae_solar/README.md#qml--manifest-visualization), [exact-cell display helpers](../../docs/experiments/real_komae_solar/README.md#gis-display-compatibility-and-exact-lookup), [QGZ generation](../../docs/experiments/real_komae_solar/README.md#qgz-project-generation) |
-| Use saved Current Voxel for the bounded B2 CPU workflow | [B2 usage](../../docs/experiments/b2_gvi/README.md), [B2 Technical Closeout](../../docs/status/B2_TECHNICAL_MILESTONE_CLOSEOUT.md) |
+| Replay the retired Generation 1 source-H Voxel/Solar or Komae B2 benchmark/evaluation | [Historical replay and fixed revisions](../../README.md#historical-replay) |
 | Diagnose saved Building geometry | [Tall-building diagnosis](#diagnose-unusually-tall-komae-adapter-buildings), [CityGML vertical trace](#trace-a-buildings-vertical-coordinates-from-citygml), [saved B1 observer/geometry diagnostics](../../docs/experiments/real_komae_solar/B1_GEOMETRY_OBSERVER_PHASE2.md) |
 
 ### Accepted-path procedures and experiment records

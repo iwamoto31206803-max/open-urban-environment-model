@@ -127,10 +127,8 @@ numerical experiment; 1m terrain quantization and roof/occupancy changes are rec
 compares max-roof representative versus distributed roofs under shared Terrain,
 observers and sun; the four isolated-building sensitivity results remain experimental.
 
-| Available experimental workflow | Start here |
+| Available saved-run workflow | Start here |
 |---|---|
-| Saved B1 Current → CPU weighted first-TREE view index → GeoTIFF/QGIS | [B2 usage and actual ROI/context](docs/experiments/b2_gvi/README.md), [A/B results](docs/experiments/b2_gvi/RESULTS.md) |
-| Existing-input rectangle/Run-ID reuse, Voxel then Solar | [JSON example](config/experiments/komae_e2e.json), [Voxel procedure](docs/experiments/real_komae_voxel/README.md#configurable-reuse-v02-phase-2), [Solar procedure](docs/experiments/real_komae_solar/README.md#configurable-reuse) |
 | Completed-run QML/manifest, exact-cell inspection, QGZ generation | [GIS procedures and recorded A/B verification](docs/experiments/real_komae_solar/README.md#qml--manifest-visualization) |
 | Saved-model observer/geometry diagnostics, without model execution | [Phase 2 diagnostic CLI and report](docs/experiments/real_komae_solar/B1_GEOMETRY_OBSERVER_PHASE2.md) |
 
@@ -167,7 +165,7 @@ scope; this guide adds no Acceptance or validation criteria.
 | Architecture / Standards | [Concept v0.5](docs/OUEM_Concept_Architecture_v0.5.md) governs Generation 2. [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md) covers Generation 1 and the inherited B1/B2 definitions. The [runtime architecture](docs/architecture.md) and Standards below document their respective contracts. [Development Principles](docs/OUEM_Development_Principles_v0.1.md) own development decisions. |
 | Status / Closeout | [Canopy Current State](docs/status/CANOPY_CURRENT_STATE.md) now owns the latest bounded Roadmap M1 evidence; [B1 Technical Closeout](docs/status/B1_TECHNICAL_MILESTONE_CLOSEOUT.md) and [B2 Technical Closeout](docs/status/B2_TECHNICAL_MILESTONE_CLOSEOUT.md) preserve earlier environmental-assessment milestones. Technical completion does not establish scientific validity. |
 | Backlog | [B1 deferred validation](docs/planning/OUEM_B1_Deferred_Validation_Backlog.md) and [B2 deferred validation](docs/planning/OUEM_B2_Deferred_Validation_Backlog.md) own unresolved verification questions; these remain open within their recorded scope. |
-| Experiments / RESULTS | [B1 Solar usage and evidence](docs/experiments/real_komae_solar/README.md), [B1 original results](docs/experiments/real_komae_solar/RESULTS.md), [B2 usage](docs/experiments/b2_gvi/README.md) / [results](docs/experiments/b2_gvi/RESULTS.md), and [Candidate B STEP 2 experiments](docs/experiments/real_komae_source_h/README.md) own execution conditions, numbers and provenance. Use the workflow table above and [Windows runbook](scripts/work/README.md) for operational entry points. |
+| Experiments / RESULTS | [Historical B1 Solar](docs/experiments/real_komae_solar/README.md), [B1 original results](docs/experiments/real_komae_solar/RESULTS.md), [historical B2](docs/experiments/b2_gvi/README.md) and [B2 results](docs/experiments/b2_gvi/RESULTS.md) record the original conditions and outputs. Use the [Windows runbook](scripts/work/README.md) for retained workflows, including [Candidate B](docs/experiments/real_komae_source_h/README.md). |
 | Planning | [Repository Inventory](docs/planning/OUEM_Repository_Inventory_v0.1.md) and [Cleanup Plan](docs/planning/OUEM_Repository_Cleanup_Plan_v0.1.md) record the reviewed baseline and proposed work. [GIS Output Visualization Audit](docs/planning/OUEM_GIS_Output_Visualization_Audit_v0.1.md) is a dated design proposal; implemented GIS procedures and evidence are in the Solar guide. |
 | Acceptance | [Building pilot](experiments/a1_e2e_pilot/README.md) and [acceptance records](docs/acceptance/) own existing formal acceptance evidence and its limits. Closeouts and planning summaries do not extend that scope. |
 
@@ -199,17 +197,6 @@ For Generation 2 prepared inputs and saved Base Cities, use
 `python -m ouem.r3_city base`, `run`, or `read` as described in the
 [R3 run guide](docs/experiments/R3_COMMON_E2E_20261206.md#再実行と証拠).
 
-For the Generation 1 configured source-H experiments, start with the
-[JSON example](config/experiments/komae_e2e.json) and
-[configuration and Voxel procedure](docs/experiments/real_komae_voxel/README.md#configurable-reuse-v02-phase-2),
-then the [Solar procedure](docs/experiments/real_komae_solar/README.md#configurable-reuse).
-Run `python -m ouem.real_komae_voxel --config PATH.json`, then
-`python -m ouem.real_komae_solar --config <run-root>/run-config.json` in the OUEM
-venv below. Use a new Run ID and output directory; retain the saved configuration
-and receipt. The guides own path resolution, hashes, coverage and failure rules.
-CRS, resolution and scientific conditions remain fixed; configuration is not
-support for arbitrary regions, data sources or model conditions.
-
 For completed configured runs, generate QGIS styles and a presentation manifest
 without rerunning analysis: `python -m ouem.gis_visualization --run-root PATH --output NEW_DIRECTORY`.
 See [QML generation and application](docs/experiments/real_komae_solar/README.md#qml--manifest-visualization)
@@ -224,19 +211,31 @@ To open the saved comparison as a project, use the standalone GIS-Python
 [QGZ generator and reopen check](docs/experiments/real_komae_solar/README.md#qgz-project-generation)
 in `src/ouem/gis_project.py`; QGIS remains separate from the OUEM venv.
 
-For input preparation, follow [source-H Building](docs/experiments/real_komae_source_h/README.md),
-[Voxel](docs/experiments/real_komae_voxel/README.md) and [Solar](docs/experiments/real_komae_solar/README.md)
-procedures in order. Actual inputs,
-adjacent manifests, source evidence and matching hashes are required; a past PASS
-or cloned repository does not supply missing data. New upstream artifacts require
-the identity review described in those procedures.
-
 Use the [Tama Terrain acquisition recipe](docs/Terrain_Acquisition_PoC_v0.1.md)
 and [CHMv2 acquisition guide](docs/Meta_CHMv2_AOI_Acquisition_PoC.md) for source
 preparation. The historical `tokyo_23ku_dem_050m` path remains in old records;
 consult the [Terrain provenance correction](docs/acceptance/OUEM_A2_Terrain_Source_Provenance_Correction_20261026.md)
 for its Tama source identity. EPSG:6677 is horizontal; vertical declarations
 and numerical H retention do not independently prove surveyed datum accuracy.
+
+### Historical replay
+
+The Generation 1 source-H Voxel/Solar producers and the saved-B1 B2 benchmark
+and evaluation entry have retired from current operation. The saved-run readers,
+GIS tools and Candidate B workflows remain available within their recorded scope.
+The three former commands are available at the
+[pre-retirement commit](https://github.com/iwamoto31206803-max/open-urban-environment-model/tree/2cf2edc3e8c2ab1ef773d9e4825c96ee2906fd72).
+
+For historical replay, check out the experiment's recorded revision in a
+separate worktree and use its recorded Windows OUEM environment, including
+VoxCity 1.7.0 at `fa212656305328a9a657973bae26f352bfe813bc` for the runs below.
+Verify the recorded source and input hashes, preserve the artifact-root and
+path bindings, and select a new output directory. Keep GIS Python separate.
+
+| Experiment | Fixed reference and evidence |
+|---|---|
+| Configured Voxel/Solar Phase 3C | [Recorded base commit](https://github.com/iwamoto31206803-max/open-urban-environment-model/tree/a2c2bd0954a2afdda79dbc75a4661cae09f4809b), plus the saved source bytes in `data/work/shared-vertical-domain/phase3c-20261029-01/implementation/`. See the [Voxel guide](docs/experiments/real_komae_voxel/README.md#configurable-reuse-v02-phase-2) and [Solar Phase 3C record](docs/experiments/real_komae_solar/README.md#phase-3c-shared-z-real-data-verification--2026-10-29-jst) for the configuration, prepared inputs and receipts. |
+| B2 Komae A/B | [B2 merged implementation](https://github.com/iwamoto31206803-max/open-urban-environment-model/tree/b19bec4ee76ac246435c121956305c3c461e3be5), plus the executed source copies, benchmark receipts and output hashes in the [historical B2 results](docs/experiments/b2_gvi/RESULTS.md). Use the [historical commands](docs/experiments/b2_gvi/README.md#runtime-and-commands) with the recorded A/B inputs. |
 
 ## Development
 
@@ -251,13 +250,14 @@ owns the shared B2 settings and checks. [runtime](src/ouem/runtime.py)
 verifies the installed VoxCity pin and source hashes. The [R3 run guide](docs/experiments/R3_COMMON_E2E_20261206.md)
 covers input, execution and readback.
 
-For the Generation 1 experimental E2E, start with these owners and tests.
+Retained diagnostics and shared code for legacy experiments have these owners.
 
 | Processing responsibility | Owning module | Related tests |
 |---|---|---|
-| JSON validation, extents, saved configuration and stage handoff | [e2e_config](src/ouem/e2e_config.py) | [Configuration](tests/test_e2e_config.py) |
-| Building/Terrain validation, actual grid, base voxels and GIS export | [real_komae_voxel](src/ouem/real_komae_voxel.py) | [Voxel](tests/test_real_komae_voxel.py) |
-| Envelope sampling, shared Z, TREE integration, paired solar and GIS export (including complete-validity common Meta input) | [real_komae_solar](src/ouem/real_komae_solar.py) | [Solar / common consumer](tests/test_real_komae_solar.py), [shared vertical domain](tests/test_shared_vertical_domain.py) |
+| Source-H extent arithmetic | [e2e_config](src/ouem/e2e_config.py) | [Extent](tests/test_e2e_config.py) |
+| Retained Building/Terrain geometry, actual grid and base voxels | [real_komae_voxel](src/ouem/real_komae_voxel.py) | [Voxel](tests/test_real_komae_voxel.py) |
+| Envelope sampling, shared Z, TREE integration and fixed-sun QA | [real_komae_solar](src/ouem/real_komae_solar.py) | [Solar / common consumer](tests/test_real_komae_solar.py), [shared vertical domain](tests/test_shared_vertical_domain.py) |
+| Saved B1 readback and shared B2 CPU/GIS helpers | [b2_gvi](src/ouem/b2_gvi.py) | [Saved handoff and public API](tests/test_b2_gvi.py) |
 | Meta modelled presence and fields mapped via the Envelope grid | [canopy_height_candidate](src/ouem/canopy_height_candidate.py) | [Meta presence](tests/test_meta_modelled_presence.py) |
 | Frozen Komae presence/saved-TREE diagnostic and new-TREE full-array comparison | [komae_saved_tree_comparison](src/ouem/komae_saved_tree_comparison.py) | [Saved comparison](tests/test_komae_saved_tree_comparison.py), [full-array synthetic fixture](tests/test_real_komae_solar.py) |
 | Read-only saved-run verification, QML styles and presentation manifest | [gis_visualization](src/ouem/gis_visualization.py) | [Visualization](tests/test_gis_visualization.py) |

@@ -1,5 +1,4 @@
 """Authored samples and real public engine calls; no real-data acceptance."""
-import json
 
 import numpy as np
 from pyproj import Transformer
@@ -95,7 +94,7 @@ def box_tree(x, y, size, bottom=10., top=20.):
     return 'MultiPolygon', (face(bottom), face(top))
 
 
-def test_public_voxcity_sloped_grid_and_export_readback(tmp_path):
+def test_public_voxcity_sloped_grid_and_building_support(tmp_path):
     path = tmp_path/'synthetic-dem.tif'
     values = 10+np.indices((128, 128))[0]*.005
     terrain(path, values, m.DOMAIN)
@@ -111,17 +110,7 @@ def test_public_voxcity_sloped_grid_and_export_readback(tmp_path):
     # Boundary source support remains complete: it has 8x8m area, not a clipped 6x8m.
     projected = frame.to_crs(6677)
     assert np.allclose(projected.area, 64., atol=1e-6, rtol=0)
-    output = tmp_path/'output'; output.mkdir()
-    m.export_outputs(output, arrays, meta, frame, cells)
-    with rasterio.open(output/'terrain_H.tif') as ds:
-        assert np.array_equal(ds.read(1), arrays['terrain_H'][::-1, :])
-        # Check pixel-centre mapping with both indices, catching flip/transpose.
-        lon, lat = ds.xy(7, 13)
-        assert lon == pytest.approx(arrays['centre_lon'][-8, 13], abs=1e-12)
-        assert lat == pytest.approx(arrays['centre_lat'][-8, 13], abs=1e-12)
-    saved = json.loads((output/'building_segments.json').read_text())
-    assert len(saved['cells']) == meta['qa']['building_columns']
-    assert np.array_equal(np.load(output/'voxels.npy', allow_pickle=False), arrays['voxels'])
+    assert len(cells) == meta['qa']['building_columns']
 
 
 def test_candidate_a_runner_with_complete_and_crossing_context(tmp_path, monkeypatch, standard_voxcity_runtime):

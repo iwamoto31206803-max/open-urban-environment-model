@@ -1,6 +1,5 @@
 """Small authored saved-B1 handoff, genuine CPU API and geographic roundtrips."""
 import json
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -41,7 +40,7 @@ def b1_run(tmp_path):
     for key, identity in dict(cfg['inputs'], study_area=cfg['study_area']).items():
         path = tmp_path/identity['path']
         path.write_text(key, encoding='utf-8')
-        identity['sha256'] = m.sha(path)
+        identity['sha256'] = ref(path)['sha256']
     save(root/'run-config.json', cfg)
     save(root/'submitted-config.json', dict(cfg, artifact_root='.'))
     grid = json.loads((root/'solar/grid.json').read_text())
@@ -54,7 +53,7 @@ def b1_run(tmp_path):
         with rasterio.open(root/'solar/roi_mask.tif') as ds:
             affine = ds.transform
         m.raster(root/stage/'roi_mask.tif', roi, affine)
-    record = dict(schema=cfg['schema'],path='runs/authored/run-config.json',sha256=m.sha(root/'run-config.json'),
+    record = dict(schema=cfg['schema'],path='runs/authored/run-config.json',sha256=ref(root/'run-config.json')['sha256'],
                   artifact_root=str(tmp_path), run_root=str(root),settings=cfg,computation_reference_bounds=grid['projected_domain_bounds'])
     watches = {key:dict(path='runs/authored/'+name, **ref(root/name)) for key,name in
                [('run_config','run-config.json'),('submitted_config','submitted-config.json')]}
@@ -65,13 +64,13 @@ def b1_run(tmp_path):
         if stage == 'voxel':
             report['model']['grid'] = grid
         else:
-            model_sha = m.sha(root/'voxel/report.json')
+            model_sha = ref(root/'voxel/report.json')['sha256']
             report['preflight']['source_model_report_sha256'] = model_sha
             report['input_artifacts']['PR98_report'] = dict(path='runs/authored/voxel/report.json', **ref(root/'voxel/report.json'))
         report['outputs'] = {p.name:ref(p) for p in (root/stage).iterdir() if p.name != 'report.json'}
         save(root/stage/'report.json', report)
     save(root/'voxel-receipt.json', dict(schema='ouem-e2e-voxel-receipt/v0.1',run_config_sha256=record['sha256'],
-                                       report_sha256=m.sha(root/'voxel/report.json')))
+                                       report_sha256=ref(root/'voxel/report.json')['sha256']))
     return root
 
 
@@ -84,7 +83,7 @@ def test_saved_handoff_full_domain_and_roi_provenance(tmp_path):
     assert loaded['preflight']['roi_uv_bounds_exclusive'] == [2,6,2,8]
     assert loaded['preflight']['evaluation_cells'] == 24
     assert loaded['preflight']['observers_in_TREE'] == 6
-    assert m.provenance(loaded)['files']['output:solar/current_voxels.npy']['sha256'] == m.sha(root/'solar/current_voxels.npy')
+    assert m.provenance(loaded)['files']['output:solar/current_voxels.npy']['sha256'] == ref(root/'solar/current_voxels.npy')['sha256']
     m.unchanged(loaded)
     assert inventory(root) == before
 
@@ -141,38 +140,23 @@ def test_real_public_api_fixed_settings_and_cleanup(monkeypatch):
     np.testing.assert_array_equal(voxels, before)
 
 
-def test_full_compute_then_crop_and_raster_roundtrip(tmp_path, monkeypatch, standard_voxcity_runtime):
-    standard_voxcity_runtime(m)
+def test_shared_raster_writer_preserves_geographic_grid_and_masks(tmp_path):
     root = b1_run(tmp_path)
     before = inventory(root)
-    seen = []
-    def compute(voxels, grid, threads):
-        seen.append(voxels.shape)
-        # Unique u/v values prove flips/crops, including a finite zero.
-        values = np.arange(80, dtype=float).reshape(8,10)/100
-        values[0,0] = np.nan
-        values[0,1] = 0
-        return values, {'wall_seconds':1., 'process_cpu_seconds':1.}
-    monkeypatch.setattr(m, 'calculate', compute)
     loaded = m.load_run(root)
-    receipt = tmp_path/'benchmark.json'
-    save(receipt, dict(status='BENCHMARK_COMPLETED', feasible=True, source_run=str(root),
-                       settings=json.loads(json.dumps(dict(m.SETTINGS, num_threads=2))),
-                       current_sha256=m.sha(root/'solar/current_voxels.npy')))
-    out = tmp_path/'result'
-    result = m.execute(root, out, benchmark_report=receipt)
-    assert seen == [(8,10,9)]  # Full context delivered to API, never ROI crop.
-    assert result['status'] == 'COMPLETED' and result['input_immutability'] == 'PASS'
-    assert result['settings']['mode'] is None
-    assert result['settings']['fast_path'] is False
-    assert result['metric'] == 'CPU weighted first-TREE view index'
-    assert result['benchmark']['sha256'] == m.sha(receipt)
-    values = np.load(out/'view_index.npy')
-    np.testing.assert_array_equal(np.load(out/'evaluation_view_index.npy'), values[2:6,2:8])
-    with rasterio.open(out/'view_index.tif') as full, rasterio.open(out/'evaluation_view_index.tif') as crop:
+    values = np.arange(80, dtype=float).reshape(8, 10)/100
+    values[0, 0] = np.nan
+    values[0, 1] = 0
+    u0, u1, v0, v1 = m.roi_window(loaded['roi'])
+    assert (u0, u1, v0, v1) == (2, 6, 2, 8)
+    full_path, crop_path = tmp_path/'full.tif', tmp_path/'roi.tif'
+    affine = loaded['affine']
+    m.raster(full_path, values, affine)
+    m.raster(crop_path, values[u0:u1, v0:v1], affine @ Affine.translation(v0, values.shape[0]-u1))
+    with rasterio.open(full_path) as full, rasterio.open(crop_path) as crop:
         assert full.crs.to_epsg() == crop.crs.to_epsg() == 4326
         assert full.shape == (8,10) and crop.shape == (4,6)
-        assert full.transform == loaded['affine']
+        assert full.transform == affine
         assert crop.transform == full.transform @ Affine.translation(2,2)
         np.testing.assert_array_equal(full.read(1), values[::-1])
         np.testing.assert_array_equal(crop.read(1), values[2:6,2:8][::-1])
@@ -183,26 +167,7 @@ def test_full_compute_then_crop_and_raster_roundtrip(tmp_path, monkeypatch, stan
         lat = np.load(root/'voxel/centre_lat.npy')
         for u,v in ((0,0),(3,4),(7,9)):
             assert full.xy(7-u,v) == pytest.approx((lon[u,v],lat[u,v]), abs=1e-12, rel=0)
-    assert result['outputs']['view_index.tif']['sha256'] == m.sha(out/'view_index.tif')
-    assert m.sha(out/'settings.json') == result['settings_sha256']
     assert inventory(root) == before
-
-
-@pytest.mark.parametrize('fault', ['no-receipt','wrong-source','wrong-settings','wrong-hash','infeasible'])
-def test_benchmark_gate(tmp_path, fault):
-    root = b1_run(tmp_path)
-    receipt = dict(status='BENCHMARK_COMPLETED', feasible=True, source_run=str(root),
-                   settings=json.loads(json.dumps(dict(m.SETTINGS, num_threads=2))),
-                   current_sha256=m.sha(root/'solar/current_voxels.npy'))
-    if fault == 'wrong-source': receipt['source_run'] = 'another'
-    if fault == 'wrong-settings': receipt['settings']['N_azimuth'] = 60
-    if fault == 'wrong-hash': receipt['current_sha256'] = '0'*64
-    if fault == 'infeasible': receipt['feasible'] = False
-    save(tmp_path/'benchmark.json', receipt)
-    out = tmp_path/'result'
-    with pytest.raises(GeometryValidationError):
-        m.execute(root, out, benchmark_report=None if fault == 'no-receipt' else tmp_path/'benchmark.json')
-    assert not out.exists()
 
 
 def test_observer_capacity_and_nodata_are_not_silently_repaired():
@@ -214,10 +179,3 @@ def test_observer_capacity_and_nodata_are_not_silently_repaired():
         m.check_result(np.zeros((2,3)), np.zeros((2,3),bool))
     with pytest.raises(GeometryValidationError, match='range'):
         m.check_result(np.full((2,3), 1.01), np.ones((2,3),bool))
-
-
-def test_output_overlap_rejected(tmp_path):
-    root = b1_run(tmp_path)
-    with pytest.raises(GeometryValidationError, match='outside B1'):
-        m.execute(root, root/'new')
-    assert not (root/'new').exists()

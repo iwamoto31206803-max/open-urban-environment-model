@@ -1,5 +1,7 @@
 # Komae A/B CPU view-index Technical E2E
 
+> The Komae B2 benchmark/evaluation entry has retired. Use [historical replay](../../../README.md#historical-replay) for the recorded commands and fixed revision below.
+
 Experimental entry point: [`ouem.b2_gvi`](../../../src/ouem/b2_gvi.py).
 This consumes **completed configured B1 runs**, including the saved Current 3D
 array, receipt, reports, centres, grid and masks. It does not construct a new

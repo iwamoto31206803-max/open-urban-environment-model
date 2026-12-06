@@ -39,7 +39,7 @@ def _extent(config):
     b = config['context_buffer_m']
     require(x0 < x1 and y0 < y1 and type(b) in (int, float) and math.isfinite(b) and b > 0,
             'config.extent', 'ordered rectangle and positive buffer required')
-    # RunConfig's Extent canonicalizes coordinates/buffer to floats even when
+    # The former producer canonicalized coordinates/buffer to floats even when
     # the submitted JSON uses integers. Preserve its exact recorded JSON types.
     return [float(x0)-float(b), float(y0)-float(b), float(x1)+float(b), float(y1)+float(b)]
 
@@ -47,9 +47,8 @@ def _extent(config):
 def inspect_run(root):
     """Validate saved handoff and consumed outputs, without requiring Raw/engine.
 
-    Intentionally do not call RunConfig.load: that performs fresh upstream input
-    validation and imports preparation runners. This reader validates the recorded
-    v0.1 configuration identity, not new model eligibility or Consumer execution.
+    Validate the recorded v0.1 configuration identity and saved artifacts.
+    Fresh upstream eligibility and Consumer execution are outside this reader's scope.
     """
     watch = Watch(root)
     cfg = watch.capture('config', 'run-config.json', json_data=True)

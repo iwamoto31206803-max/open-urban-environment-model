@@ -220,17 +220,3 @@ def test_import_does_not_load_engine_preparation_runners_or_qgis():
           '"ouem.real_komae_source_h","ouem.e2e_config"))')
     result=subprocess.run([sys.executable,'-c',code],capture_output=True,text=True)
     assert result.returncode==0,result.stderr
-
-
-# Reuse the actual producer fixture once, separate from independent saved-output fault tests.
-from test_e2e_config import complete_scene, native, plan
-
-
-def test_actual_synthetic_e2e_handoff(complete_scene,tmp_path):
-    from ouem.e2e_config import RunConfig
-    from ouem import real_komae_voxel as voxel, real_komae_solar as solar
-    cfg=RunConfig.load(complete_scene[0])
-    voxel.run(cfg.arguments('voxel'));solar.run(cfg.arguments('solar'))
-    before=inventory(cfg.run_root)
-    manifest=m.generate(cfg.run_root,tmp_path/'visual')
-    assert manifest['run_id']==cfg.document['run_id'] and inventory(cfg.run_root)==before

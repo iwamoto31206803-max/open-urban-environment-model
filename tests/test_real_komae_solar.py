@@ -1,5 +1,4 @@
 """Authored canopy samples + actual pinned Voxelizer/solar; no real acceptance."""
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -8,7 +7,6 @@ from rasterio.transform import from_origin
 
 from ouem import real_komae_solar as m
 from ouem.native.building.source_h_geometry import GeometryValidationError
-from ouem.consumers.source_h_standard import Watch
 
 
 @pytest.mark.parametrize('case', ['valid', 'nodata', 'state', 'outside', 'crs'])
@@ -172,9 +170,3 @@ def test_real_solar_common_observers_sign_and_crop_diagnostic():
     assert np.array_equal(arrays['observer_index_k'],a['ground_indices']+1)
     assert report['ROI']['reduction_cells']>0 and report['actual_api_calls']==5
     assert report['invariants']['irradiance_increase_cells']==0
-
-
-def test_preflight_rejects_unbound_previous_success(tmp_path):
-    base=tmp_path/'base';base.mkdir();(base/'report.json').write_text('{"status":"COMPLETED"}')
-    with pytest.raises(GeometryValidationError):
-        m.preflight(SimpleNamespace(base_run=base),Watch(tmp_path))

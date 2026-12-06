@@ -1,39 +1,21 @@
-"""Experimental saved-B1 Current -> pinned CPU view index -> geographic rasters.
-
-No preparation, revoxelization, Solar calculation or scientific metric adoption.
-The saved B1 handoff inspector is deliberately reused only for completed B1 runs.
-"""
-import argparse
-from datetime import datetime, timezone
+"""Saved B1 inspection and CPU B2/GIS helpers for retained experiments."""
 import hashlib
-import json
 import os
-from pathlib import Path
 import threading
 import time
 
 import numpy as np
 import rasterio
-from affine import Affine
 
 from ouem.b2_metrics import METRIC, SETTINGS, check_result, distribution, observers
 from ouem.consumers.source_h_standard import Watch, strict_json
 from ouem.gis_visualization import inspect_run
-from ouem.komae_integration import environment, voxcity_provenance
 from ouem.native.building.source_h_geometry import require
 from ouem.runtime import memory_bytes
 
-SCHEMA = 'ouem-b2-cpu-gvi-experiment/v0.1'
 
-
-def sha(path):
-    with Path(path).open('rb') as stream:
-        return hashlib.file_digest(stream, 'sha256').hexdigest()
-
-
-def write_json(path, data):
-    with Path(path).open('x', encoding='utf-8') as stream:
-        json.dump(data, stream, ensure_ascii=False, indent=2, allow_nan=False)
+if __name__ == '__main__':
+    raise SystemExit("The Generation 1 B2 benchmark/run entry has retired. See historical replay in README.md.")
 
 
 def roi_window(roi):
@@ -168,117 +150,6 @@ def raster(path, values, affine, *, metric=METRIC, units='dimensionless'):
         require(np.array_equal(ds.read_masks(1) > 0, valid), 'B2.TIFF.mask', 'NoData/zero mask mismatch')
 
 
-def export(output, saved, values):
-    affine, roi = saved['affine'], saved['roi']
-    u0, u1, v0, v1 = roi_window(roi)
-    evaluation = values[u0:u1, v0:v1]  # Always extract AFTER full-domain API call.
-    crop_affine = affine @ Affine.translation(v0, values.shape[0]-u1)
-    arrays = dict(view_index=values, observer_valid=saved['valid'], roi_mask=roi,
-                  observer_index_k=saved['index'], evaluation_view_index=evaluation)
-    for name, array in arrays.items():
-        np.save(output/(name+'.npy'), array, allow_pickle=False)
-        if name != 'observer_index_k':
-            raster(output/(name+'.tif'), array, crop_affine if name.startswith('evaluation_') else affine)
-    # The full affine was independently checked against existing B1 TIFFs by inspect_run.
-    return dict(crs='EPSG:4326', project_crs='EPSG:6677', full_affine=list(affine)[:6],
-                evaluation_affine=list(crop_affine)[:6], full_shape_uv=list(values.shape),
-                evaluation_shape_uv=list(evaluation.shape), roi_uv_bounds_exclusive=[u0,u1,v0,v1],
-                mapping='TIFF[row,col]=UV[nu-1-row,col]; evaluation has translated full-grid affine',
-                full_grid_matches_B1='PASS', TIFF_roundtrip='PASS')
-
-
 def provenance(saved):
     return dict(run_root=str(saved['root']), files=saved['watch'].identities,
                 config_input_root=str(saved['upstream'].root), config_inputs=saved['upstream'].identities)
-
-
-def execute(root, output, *, benchmark=False, benchmark_report=None, threads=2):
-    output = Path(output).resolve()
-    root = Path(root).resolve(strict=True)
-    require(not output.exists() and output.parent.is_dir() and not output.is_relative_to(root)
-            and not root.is_relative_to(output), 'B2.output', 'new directory outside B1 Run required')
-    engine = voxcity_provenance()
-    require(engine['verified'], 'B2.engine', str(engine))
-    saved = load_run(root)
-    profile = dict(SETTINGS, num_threads=threads)
-    receipt = None
-    if not benchmark:
-        require(benchmark_report is not None, 'B2.benchmark', 'matching feasibility report required before full run')
-        receipt_path = Path(benchmark_report).resolve(strict=True)
-        receipt = strict_json(receipt_path.read_bytes())
-        require(receipt['status'] == 'BENCHMARK_COMPLETED' and receipt['feasible'] and
-                receipt['source_run'] == str(root) and receipt['settings'] == json.loads(json.dumps(profile)) and
-                receipt['current_sha256'] == saved['watch'].identities['output:solar/current_voxels.npy']['sha256'],
-                'B2.benchmark', 'mismatched/unsuccessful subset receipt')
-        receipt = dict(path=str(receipt_path), sha256=sha(receipt_path), report=receipt)
-    output.mkdir()
-    write_json(output/'settings.json', profile)
-    report = dict(schema=SCHEMA, metric=METRIC, processed_at=datetime.now(timezone.utc).isoformat(),
-                  status='STARTED', source_run=str(root), settings=json.loads(json.dumps(profile)),
-                  current_sha256=saved['watch'].identities['output:solar/current_voxels.npy']['sha256'],
-                  preflight=saved['preflight'], grid=saved['grid'], engine=engine,
-                  environment=environment(), implementation_sha256=sha(__file__),
-                  settings_sha256=sha(output/'settings.json'), provenance=provenance(saved),
-                  benchmark=receipt, scientific_validation='NOT_VERIFIED', qgis_GUI='NOT_VERIFIED')
-    write_json(output/'preflight.json', report)
-    try:
-        if benchmark:
-            u0,u1,v0,v1 = roi_window(saved['roi'])
-            su, sv = min(16,u1-u0), min(16,v1-v0)
-            subset = saved['current'][u0:u0+su, v0:v0+sv, :].copy()
-            subset.flags.writeable = False
-            mask = observers(subset)[1]
-            require(mask.any(), 'B2.benchmark', 'subset has no observers')
-            timings = []
-            for _ in range(2):
-                values, timing = calculate(subset, saved['grid'], threads)
-                check_result(values, mask)
-                timings.append(timing)
-            # Cropped rays are shorter. Include the domain/subset diameter factor;
-            # this is a feasibility estimate, never an accuracy/context experiment.
-            ratio = saved['valid'].sum()/mask.sum()
-            diameter_ratio = max(saved['current'].shape[:2])/min(su,sv)
-            upper = timings[0]['wall_seconds'] + timings[1]['wall_seconds']*ratio*diameter_ratio
-            peak = max(t['sampled_peak_working_set_bytes'] for t in timings)
-            report.update(status='BENCHMARK_COMPLETED', subset_uv=[u0,u0+su,v0,v0+sv],
-                          subset_shape=list(subset.shape), subset_valid=int(mask.sum()), timings=timings,
-                          estimated_full_seconds=float(upper),
-                          estimate_method='first-call overhead + repeat wall * full/subset observers * XY diameter ratio; not a bound',
-                          feasible=bool(upper <= 600 and peak < 2*1024**3),
-                          feasibility_limits=dict(estimated_seconds_per_site=600, process_working_set_bytes=2*1024**3),
-                          limitation='Cropped subset is only a cost probe; its boundary-biased values are not evaluation results')
-        else:
-            values, timing = calculate(saved['current'], saved['grid'], threads)
-            check_result(values, saved['valid'])
-            report.update(status='COMPLETED', timing=timing, spatial=export(output, saved, values),
-                          statistics={scope:dict(cells=int(mask.sum()), invalid=int((mask & ~saved['valid']).sum()),
-                                                values=distribution(values[mask]))
-                                      for scope, mask in dict(domain=np.ones(values.shape, bool), evaluation=saved['roi']).items()})
-        unchanged(saved)
-        report['input_immutability'] = 'PASS'
-        report['outputs'] = {p.name:dict(sha256=sha(p), size_bytes=p.stat().st_size)
-                             for p in sorted(output.iterdir()) if p.is_file()}
-        write_json(output/'report.json', report)
-    except Exception as exc:
-        report.update(status='FAILED', error=f'{type(exc).__name__}: {exc}')
-        write_json(output/'failure.json', report)
-        raise
-    return report
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--run-root', type=Path, required=True)
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--threads', type=int, default=2)
-    parser.add_argument('--benchmark', action='store_true')
-    parser.add_argument('--benchmark-report', type=Path)
-    args = parser.parse_args(argv)
-    report = execute(args.run_root, args.output, benchmark=args.benchmark,
-                     benchmark_report=args.benchmark_report, threads=args.threads)
-    print(json.dumps({k:report[k] for k in ('status', 'source_run', 'preflight')}, ensure_ascii=False))
-    return 0
-
-
-if __name__ == '__main__':
-    raise SystemExit(main())
