@@ -7,13 +7,15 @@ and explores human-scale environmental assessment using external engines.
 Phase A covers model construction; Phase B covers solar/shade and green view.
 [Concept & Architecture v0.5](docs/OUEM_Concept_Architecture_v0.5.md) and
 [Integrated Roadmap v0.3](docs/planning/OUEM_Integrated_Roadmap_v0.3.md)
-set out the Generation 2 design and R1–R6 development plan, effective upon
-approval and merge of the registration PR. The main design path uses PLATEAU
-buildings and TIN terrain with VoxCityGML. Its first base-city demonstration
-is planned under R1.
+set out the Generation 2 design and R1–R6 development plan registered by
+[PR #251](https://github.com/iwamoto31206803-max/open-urban-environment-model/pull/251).
+The main design path uses PLATEAU buildings and TIN terrain with VoxCityGML.
+See the bounded R1 demonstrations in
+[Kunitachi](docs/experiments/R1_CITYGML_BASE_CITY_20261203.md) and
+[Komae](docs/experiments/R1_CITYGML_LOD2_KOMAE_20261204.md), and the
+[R2 canopy placement and CPU evaluation](docs/experiments/R2_CHMV2_CANOPY_TRIAL_20261204.md).
 
-[Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md) remains the formal
-design until registration and retains the Generation 1 design and inherited
+[Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md) retains the Generation 1 design and inherited
 B1/B2 definitions. [Roadmap v0.2](docs/planning/OUEM_Integrated_Roadmap_v0.2.md)
 records the Generation 1 milestones and evidence, following the earlier
 [v0.1 proposal](docs/planning/OUEM_Integrated_Roadmap_v0.1.md).
