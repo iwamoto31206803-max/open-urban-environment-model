@@ -1,6 +1,6 @@
 # OUEM Integrated Roadmap v0.3 — 第2世代
 
-レビュー案（2026-12-02 JST）。[Issue #250](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/250)に基づき、承認・マージ後に[Concept & Architecture v0.5](../OUEM_Concept_Architecture_v0.5.md)を具体化する開発計画として発効する。実行承認や正式な技術Acceptanceは個別の根拠と判断を要する。準備時のmainは [`d2e9388d49be232a5ab78f1a5421a3cd943cd271`](https://github.com/iwamoto31206803-max/open-urban-environment-model/tree/d2e9388d49be232a5ab78f1a5421a3cd943cd271)（PR #249）。
+2026-12-03 JST、[PR #251](https://github.com/iwamoto31206803-max/open-urban-environment-model/pull/251)の承認・マージにより、[Concept & Architecture v0.5](../OUEM_Concept_Architecture_v0.5.md)を具体化する開発計画として正式登録された。実行承認や正式な技術Acceptanceは個別の根拠と判断を要する。準備時のmainは [`d2e9388d49be232a5ab78f1a5421a3cd943cd271`](https://github.com/iwamoto31206803-max/open-urban-environment-model/tree/d2e9388d49be232a5ab78f1a5421a3cd943cd271)（PR #249）。[登録記録](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/250#issuecomment-7362024926)
 
 ## 1. 段階と出口
 
