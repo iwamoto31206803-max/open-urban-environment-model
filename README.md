@@ -144,6 +144,7 @@ and direct irradiance is modeled with assumed optics, not measured exposure.
 
 | Path | Boundary and status |
 |---|---|
+| Generation 2 shared R3 path | PLATEAU CityGML → VoxCityGML Base City → saved CHMv2 → paired CPU B1/B2 and GIS. [Run guide and evidence](docs/experiments/R3_COMMON_E2E_20261206.md) cover the bounded 1 m Kunitachi and Komae demonstrations. Scientific validity and formal Acceptance are **NOT_VERIFIED**. |
 | Accepted v0.1 Komae path | Converter GeoPackage → Native → Standard Building + Terrain → versioned VoxCity Building Adapter and voxel generation. Acceptance is limited to the recorded datasets and conditions. |
 | Experimental source-H path | Fixed Converter retains source H; separate Native / Standard / Consumer and real-city runners reach mixed voxels and direct solar. It does not extend the accepted Adapter's manifest whitelist or acceptance scope. |
 | Experimental Mixed-LoD Candidate B | Separate Raw selector / Converter bridge / Native / Standard / independent Consumer, experimental WARD_FIRST Terrain, 63-building VoxCity grid, derived Canopy, and same-observer Solar/GVI technical E2E. City-border sample using Komae distributed data; scientific validity, source eligibility and formal acceptance not established. |
@@ -163,7 +164,7 @@ scope; this guide adds no Acceptance or validation criteria.
 
 | Information owner | Start here / responsibility |
 |---|---|
-| Architecture / Standards | [Concept v0.5](docs/OUEM_Concept_Architecture_v0.5.md) covers Generation 2 upon registration. [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md), [runtime architecture](docs/architecture.md) and the Standards below document the existing design and contracts within their stated scope. [Development Principles](docs/OUEM_Development_Principles_v0.1.md) own development decisions. |
+| Architecture / Standards | [Concept v0.5](docs/OUEM_Concept_Architecture_v0.5.md) governs Generation 2. [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md) covers Generation 1 and the inherited B1/B2 definitions. The [runtime architecture](docs/architecture.md) and Standards below document their respective contracts. [Development Principles](docs/OUEM_Development_Principles_v0.1.md) own development decisions. |
 | Status / Closeout | [Canopy Current State](docs/status/CANOPY_CURRENT_STATE.md) now owns the latest bounded Roadmap M1 evidence; [B1 Technical Closeout](docs/status/B1_TECHNICAL_MILESTONE_CLOSEOUT.md) and [B2 Technical Closeout](docs/status/B2_TECHNICAL_MILESTONE_CLOSEOUT.md) preserve earlier environmental-assessment milestones. Technical completion does not establish scientific validity. |
 | Backlog | [B1 deferred validation](docs/planning/OUEM_B1_Deferred_Validation_Backlog.md) and [B2 deferred validation](docs/planning/OUEM_B2_Deferred_Validation_Backlog.md) own unresolved verification questions; these remain open within their recorded scope. |
 | Experiments / RESULTS | [B1 Solar usage and evidence](docs/experiments/real_komae_solar/README.md), [B1 original results](docs/experiments/real_komae_solar/RESULTS.md), [B2 usage](docs/experiments/b2_gvi/README.md) / [results](docs/experiments/b2_gvi/RESULTS.md), and [Candidate B STEP 2 experiments](docs/experiments/real_komae_source_h/README.md) own execution conditions, numbers and provenance. Use the workflow table above and [Windows runbook](scripts/work/README.md) for operational entry points. |
@@ -178,7 +179,7 @@ commands belong to those owning records.
 | Reference | Role |
 |---|---|
 | [Documentation governance](docs/OUEM_Documentation_Governance_v0.1.md) | Proposed roles and update rules; summaries do not override contracts or acceptance. |
-| [Concept v0.5](docs/OUEM_Concept_Architecture_v0.5.md), [Roadmap v0.3](docs/planning/OUEM_Integrated_Roadmap_v0.3.md) | Generation 2 design and development plan upon registration. |
+| [Concept v0.5](docs/OUEM_Concept_Architecture_v0.5.md), [Roadmap v0.3](docs/planning/OUEM_Integrated_Roadmap_v0.3.md) | Registered Generation 2 design and development plan. |
 | [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md), [historical v0.3](docs/OUEM_Concept_Architecture_v0.3.md), [historical v0.2](docs/OUEM_Concept_Architecture_v0.2.md), [historical v0.1](docs/OUEM_Concept_Architecture_v0.1.md), [Phase A implementation design](docs/Phase_A_Implementation_Design_v0.1.md) | Generation 1 design and inherited indicator context; read the implementation design's current-status note. |
 | [Standard Building](docs/OUEM_Standard_Building_v0.1.md), [Standard Terrain](docs/OUEM_Standard_Terrain_v0.1.md), [VoxCity Building Adapter](docs/OUEM_VoxCity_Adapter_v0.1.md) | Existing contracts and accepted boundaries. |
 | [Standard Canopy draft](docs/OUEM_Standard_Canopy_v0.1_Draft.md), [Height Envelope](docs/CHM_Height_Envelope_PoC_v0.1.md) | Full Canopy proposal and separate experimental raster contract. |
@@ -194,7 +195,11 @@ experiments; Converter output there is not already OUEM Native. Real datasets,
 run artifacts and runtime snapshots remain outside Git. The shared study area
 is [komae_09LD3451.yaml](config/study_areas/komae_09LD3451.yaml).
 
-For prepared inputs, start with the experimental
+For Generation 2 prepared inputs and saved Base Cities, use
+`python -m ouem.r3_city base`, `run`, or `read` as described in the
+[R3 run guide](docs/experiments/R3_COMMON_E2E_20261206.md#再実行と証拠).
+
+For the Generation 1 configured source-H experiments, start with the
 [JSON example](config/experiments/komae_e2e.json) and
 [configuration and Voxel procedure](docs/experiments/real_komae_voxel/README.md#configurable-reuse-v02-phase-2),
 then the [Solar procedure](docs/experiments/real_komae_solar/README.md#configurable-reuse).

@@ -1,6 +1,6 @@
 # OUEM Concept & Architecture v0.5 — 第2世代
 
-レビュー案（2026-12-02 JST）。[Issue #250](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/250)に基づき、承認・マージをもって第2世代の上位設計として発効する。それまでは[Concept v0.4](OUEM_Concept_Architecture_v0.4.md)が正式な上位設計。発効後もv0.4は第1世代の方式と継承するB1/B2の参照元として残す。[Roadmap v0.3](planning/OUEM_Integrated_Roadmap_v0.3.md)は開発計画を定める。技術到達、科学的妥当性、正式な契約・受入、利用権利は各々の根拠により判断する。
+2026-12-03 JST、[PR #251](https://github.com/iwamoto31206803-max/open-urban-environment-model/pull/251)の承認・マージにより、第2世代の上位設計として正式登録された。[Concept v0.4](OUEM_Concept_Architecture_v0.4.md)は第1世代の方式と継承するB1/B2の参照元。[Roadmap v0.3](planning/OUEM_Integrated_Roadmap_v0.3.md)は開発計画を定める。技術到達、科学的妥当性、正式な契約・受入、利用権利は各々の根拠により判断する。[登録記録](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/250#issuecomment-7362024926)
 
 ## 1. 目的
 
