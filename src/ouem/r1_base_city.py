@@ -265,14 +265,14 @@ def run(dataset, out, bounds=BOUNDS, source_ids=None):
     ids = city.buildings.ids
     meshes = coll.buildings
     ids_by_source = {m.feature_id: i for i, m in enumerate(meshes, 1)}
-    if source_ids:
+    if source_ids is not None:
         chosen = [ids_by_source[sid] for sid in source_ids]
     else:
         stop = ids_by_source[STOP_ID]
         other = max((i for i in range(1, len(meshes)+1) if i != stop), key=lambda i: np.count_nonzero(ids == i))
         chosen = [stop, other]
     cases = [profile(meshes[i-1], lon, lat, ids == i, vox, ground_top, dem, z0) for i in chosen]
-    if not source_ids and cases[0]["id_matched_building_columns"] == 0:
+    if source_ids is None and cases[0]["id_matched_building_columns"] == 0:
         raise ValueError("Known source building has no ID-matched final occupancy")
     if source_ids:
         arrays = {}
@@ -281,7 +281,8 @@ def run(dataset, out, bounds=BOUNDS, source_ids=None):
             arrays[f"{mesh.feature_id}_vertices"] = mesh.vertices
             arrays[f"{mesh.feature_id}_faces"] = mesh.faces
         np.savez_compressed(out/"case_meshes.npz", **arrays)
-    source_profiles(next((dataset/"udx"/"bldg").glob("*.gml")), cases)
+    if cases:
+        source_profiles(next((dataset/"udx"/"bldg").glob("*.gml")), cases)
     building_columns = np.any(vox == -3, axis=2)
     ground_delta = ground_top-dem
     tin_delta = dem-tin

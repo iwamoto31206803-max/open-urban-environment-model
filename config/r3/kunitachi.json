@@ -1,0 +1,8 @@
+{
+  "bounds_6677": [-34329, -33717, -34233, -33621],
+  "dataset": "data/work/r1-253/dataset",
+  "chm_receipt": "data/work/kunitachi-source-preflight/20261030-01/chm/acquisition-record.json",
+  "chm_tile": "data/raw/canopy/meta_chmv2/kunitachi-20261030-01/1330021122.tif",
+  "image_dates": "data/work/r2-257-kunitachi-date-1330021122.geojson",
+  "image_dates_sha256": "63300e54088ff2a0d62a498d344b263630922abf51af79f061ed1d8785962baa"
+}

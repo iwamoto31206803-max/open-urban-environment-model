@@ -92,3 +92,18 @@ def test_unknown_cells_block_before_in_place_api():
 
     with pytest.raises(ValueError, match="Unknown CHM"):
         compare_placement(original, envelope, must_not_run)
+
+
+def test_known_zero_scene_needs_no_tree_or_air_extension():
+    original = city_fixture()
+    envelope = classify(sample([[0, 0, 0, 0]]), original.dem.elevation)
+
+    def upstream_contract(scene, top, bottom):
+        np.testing.assert_array_equal(top, scene.tree_canopy.top)
+        np.testing.assert_array_equal(bottom, np.zeros_like(top))
+
+    current, absent, stats, _, tin_air = compare_placement(original, envelope, upstream_contract)
+    np.testing.assert_array_equal(current.voxels.classes, absent.voxels.classes)
+    assert stats["shared_layers"] == original.voxels.classes.shape[2]
+    assert stats["required_hag_layers"] == stats["diagnostic_tin_layers"] == 0
+    assert not tin_air.any()
