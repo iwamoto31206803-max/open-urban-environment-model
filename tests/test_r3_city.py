@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -35,3 +37,17 @@ def test_failed_acquisition_is_not_a_canopy_input(tmp_path):
     receipt.write_text(json.dumps({"status": "FAILED"}))
     with pytest.raises(ValueError, match="completed single-tile"):
         inputs_for_placement({"chm_receipt": str(receipt)}, None, {})
+
+
+def test_fresh_r3_process_does_not_import_legacy_runners():
+    repo = Path(__file__).resolve().parents[1]
+    probe = """
+import sys
+sys.path.insert(0, 'src')
+from ouem import r3_city
+legacy = {'ouem.komae_integration', 'ouem.real_komae_solar', 'ouem.real_komae_voxel',
+          'ouem.b2_gvi', 'ouem.gis_visualization'}
+unexpected = legacy.intersection(sys.modules)
+assert not unexpected, sorted(unexpected)
+"""
+    subprocess.run([sys.executable, "-B", "-c", probe], cwd=repo, check=True)

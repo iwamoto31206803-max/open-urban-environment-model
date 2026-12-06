@@ -15,6 +15,7 @@ from rasterio.transform import from_origin
 from shapely.geometry import Polygon
 
 from ouem import komae_integration as runner
+from ouem import runtime
 from ouem.native.terrain import accept_native_terrain
 from ouem.standardize.terrain import standardize_native_terrain
 
@@ -348,8 +349,17 @@ def test_building_semantics_ignore_container_bytes_but_detect_xyz_and_attributes
     assert runner.building_semantics(first)!=runner.building_semantics(second)
 
 
-@pytest.mark.parametrize('problem',['none','wrong','modified','shadowed','ok'])
-def test_pin_provenance_requires_origin_and_installed_integrity(tmp_path,monkeypatch,problem):
+@pytest.mark.parametrize(('problem', 'reason'), [
+    ('none', 'non-editable VCS installation'),
+    ('wrong', 'non-editable VCS installation'),
+    ('editable', 'non-editable VCS installation'),
+    ('foreign_url', 'non-editable VCS installation'),
+    ('modified', 'differs from RECORD'),
+    ('no_record', 'lacks a SHA-256 RECORD entry'),
+    ('shadowed', 'import is shadowed'),
+    ('ok', None),
+])
+def test_pin_provenance_requires_origin_and_installed_integrity(tmp_path,monkeypatch,problem,reason):
     package=tmp_path/'voxcity'; package.mkdir()
     source=package/'__init__.py'; source.write_text('VERSION="1.7.0"', encoding='utf-8')
     checksum=base64.urlsafe_b64encode(hashlib.sha256(source.read_bytes()).digest()).decode().rstrip('=')
@@ -359,12 +369,22 @@ def test_pin_provenance_requires_origin_and_installed_integrity(tmp_path,monkeyp
         def __str__(self): return 'voxcity/__init__.py'
     origin={'url':'https://github.com/kunifujiwara/VoxCity.git','vcs_info':{'vcs':'git','commit_id':runner.VOXCITY_COMMIT}}
     if problem=='wrong': origin['vcs_info']['commit_id']='0'*40
+    if problem=='editable': origin['dir_info']={'editable':True}
+    if problem=='foreign_url': origin['url']='https://example.invalid/VoxCity.git'
     if problem=='modified': source.write_text('modified', encoding='utf-8')
-    dist=SimpleNamespace(version='1.7.0',files=[Entry()],locate_file=lambda p:tmp_path/p,
+    dist=SimpleNamespace(version='1.7.0',files=[] if problem=='no_record' else [Entry()],locate_file=lambda p:tmp_path/p,
                          read_text=lambda name: None if problem=='none' else json.dumps(origin))
-    monkeypatch.setattr(runner.metadata,'distribution',lambda name:dist)
-    monkeypatch.setattr(runner.importlib.util,'find_spec',lambda name:SimpleNamespace(origin=str(source if problem!='shadowed' else tmp_path/'other.py')))
-    assert runner.voxcity_provenance()['verified']==(problem=='ok')
+    monkeypatch.setattr(runtime.metadata,'distribution',lambda name:dist)
+    monkeypatch.setattr(runtime.util,'find_spec',lambda name:SimpleNamespace(origin=str(source if problem!='shadowed' else tmp_path/'other.py')))
+    evidence = runner.voxcity_provenance()
+    assert evidence['verified'] == (reason is None)
+    if reason is None:
+        assert evidence['checked_source_files'] == 1
+        assert evidence['source_content_sha256'] == runner.content_hash({
+            'voxcity/__init__.py': hashlib.sha256(source.read_bytes()).hexdigest(),
+        })
+    else:
+        assert reason in evidence['reason']
 
 
 def test_execute_preserves_log_on_nonzero_exit(tmp_path):

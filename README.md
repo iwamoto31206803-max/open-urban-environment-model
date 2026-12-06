@@ -244,8 +244,14 @@ Use the [Development Principles](docs/OUEM_Development_Principles_v0.1.md) for
 shared development decisions and collaboration; [AGENTS.md](AGENTS.md) contains
 daily Codex instructions. These do not change data contracts or acceptance.
 
-For errors or changes in the experimental E2E, start with these owners; imports
-show dependencies and the linked tests provide the corresponding regression checks.
+For Generation 2, [r3_city](src/ouem/r3_city.py) runs the bounded E2E.
+[b1_conditions](src/ouem/b1_conditions.py) owns the fixed B1 conditions used
+by evaluation and boundary diagnostics. [b2_metrics](src/ouem/b2_metrics.py)
+owns the shared B2 settings and checks. [runtime](src/ouem/runtime.py)
+verifies the installed VoxCity pin and source hashes. The [R3 run guide](docs/experiments/R3_COMMON_E2E_20261206.md)
+covers input, execution and readback.
+
+For the Generation 1 experimental E2E, start with these owners and tests.
 
 | Processing responsibility | Owning module | Related tests |
 |---|---|---|

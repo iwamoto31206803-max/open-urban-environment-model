@@ -13,11 +13,13 @@ COMMIT = 'fa212656305328a9a657973bae26f352bfe813bc'
 
 
 def test_standard_install_matches_project_pin_and_legacy_gate_stays_closed():
-    from ouem.komae_integration import standard_voxcity_provenance, voxcity_provenance
+    from ouem.komae_integration import standard_voxcity_provenance as compatibility_entry, voxcity_provenance
+    from ouem.runtime import standard_voxcity_provenance
 
     project = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
     assert f'"voxcity @ git+{m.PUBLIC_VOXCITY_URL}@{m.STANDARD_VOXCITY_COMMIT}"' in project
     current = standard_voxcity_provenance()
+    assert compatibility_entry is standard_voxcity_provenance
     assert current["verified"], current
     assert (current["version"], current["commit"]) == (m.STANDARD_VOXCITY_VERSION, m.STANDARD_VOXCITY_COMMIT)
     historical = voxcity_provenance()

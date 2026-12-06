@@ -4,11 +4,14 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from ouem.b1_conditions import B1
 from ouem.r2_canopy_trial import (
-    ABSENT, PRESENT, UNKNOWN, assert_pair, classify, compare_placement, observer_diagnostic,
+    ABSENT, PRESENT, UNKNOWN, assert_pair, boundary_diagnostic, classify, compare_placement, observer_diagnostic,
 )
+from ouem.r2_cpu_evaluation import B1 as evaluation_conditions
 from voxcity.io import load_h5, save_h5
 from voxcity.models import BuildingGrid, CanopyGrid, DemGrid, GridMetadata, LandCoverGrid, VoxCity, VoxelGrid
+from voxcity.utils.orientation import direction_to_axis_vector
 
 
 def sample(values, *, missing=None, outside=None):
@@ -107,3 +110,18 @@ def test_known_zero_scene_needs_no_tree_or_air_extension():
     assert stats["shared_layers"] == original.voxels.classes.shape[2]
     assert stats["required_hag_layers"] == stats["diagnostic_tin_layers"] == 0
     assert not tin_air.any()
+
+
+def test_boundary_uses_the_fixed_b1_evaluation_direction(monkeypatch):
+    original = city_fixture()
+    original.extras["rotation_angle"] = 11.
+    envelope = classify(sample([[0, 0, 0, 0]]), original.dem.elevation)
+    observer_valid = np.array([[True, False, False, False]])
+    arrays = dict(observer_valid=observer_valid, observer_z=np.where(observer_valid, 12.5, np.nan),
+                  ground_or_fallback_z=original.dem.elevation)
+    assert evaluation_conditions is B1
+    assert (B1["azimuth_degrees_ori"], B1["elevation_degrees"]) == (135., 35.)
+    monkeypatch.setitem(evaluation_conditions, "azimuth_degrees_ori", 123.)
+    monkeypatch.setitem(evaluation_conditions, "elevation_degrees", 29.)
+    summary, _ = boundary_diagnostic(original, arrays, envelope)
+    np.testing.assert_array_equal(summary["b1_grid_axis_direction"], direction_to_axis_vector(123., 29., 11.))

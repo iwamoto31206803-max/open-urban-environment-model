@@ -11,20 +11,18 @@ from time import perf_counter
 import numpy as np
 from pyproj import Transformer
 
-from ouem.b2_gvi import METRIC, SETTINGS, check_result, distribution, memory_bytes, observers
-from ouem.komae_integration import standard_voxcity_provenance
+from ouem.b1_conditions import B1, DNI, ELEVATION
+from ouem.b2_metrics import METRIC, SETTINGS, check_result, distribution, observers
 from ouem.r1_base_city import array_identity, sha, write
 from ouem.r1_base_city_audit import frames
 from ouem.r2_canopy_trial import (
     AIR, CR, PRESENT, TREE, assert_pair, boundary_diagnostic, classify, ground_seat, identify,
     interval_cells, require, source_sample, write_gis,
 )
-from ouem.real_komae_solar import AZIMUTH, DNI, ELEVATION
+from ouem.runtime import memory_bytes, standard_voxcity_provenance
 
 GML_COMMIT = "19628c033b1cbbbdee80fe781f516672765d1eee"
 DATE_SHA = "63300e54088ff2a0d62a498d344b263630922abf51af79f061ed1d8785962baa"
-B1 = dict(azimuth_degrees_ori=AZIMUTH, elevation_degrees=ELEVATION, direct_normal_irradiance=DNI,
-          tree_k=.6, tree_lad=1., view_point_height=1.5, include_building_roofs=False, show_plot=False)
 TOL = 1e-9  # Inherited numerical bound from the fixed B1 comparison.
 HORIZONTAL_BEAM = DNI * np.sin(np.deg2rad(ELEVATION))
 QUANTITIES = dict(b1_current="W/m²", b1_no_canopy="W/m²", b1_reduction="W/m²",

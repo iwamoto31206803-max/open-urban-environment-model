@@ -12,6 +12,7 @@ from pyproj import Transformer
 import rasterio
 from affine import Affine
 
+from ouem.b1_conditions import AZIMUTH, B1_OPTIONS, DNI, ELEVATION
 from ouem.consumers.source_h_standard import Watch, validate_source_h_standard, SOURCE_H_PROFILE, same_json
 from ouem.height_envelope import sample_raster, validate_sources, GridSpec
 from ouem.e2e_config import configured_arguments
@@ -24,7 +25,6 @@ from ouem.standardize.building.source_h_geometry import points
 
 BASE_REPORT_SHA = '9af5854c6838ecf14af09e0315ca09c77756af5a962f4f473d4eb4a7ffe6eb64'
 ENVELOPE_SHA = '6121cbf732f8ece9553013be2483203f08faf9a8d364136a919c184b46738d68'
-AZIMUTH, ELEVATION, DNI = 135., 35., 800.
 
 
 def sample_canopy(paths, x, y):
@@ -194,8 +194,7 @@ def direct_solar_at_saved_grid(vox, a, grid, high, low, *, azimuth=AZIMUTH, elev
                     CanopyGrid(high if present else np.zeros(vox.shape[:2]), meta,
                                bottom=low if present else np.zeros(vox.shape[:2])), extras={'rotation_angle':grid['axis0_true_azimuth_deg']})
     before = vox.copy()
-    result = get_direct_solar_irradiance_map(scene, azimuth, elevation, dni, show_plot=False,
-                view_point_height=1.5, include_building_roofs=False, tree_k=.6, tree_lad=1.)
+    result = get_direct_solar_irradiance_map(scene, azimuth, elevation, dni, **B1_OPTIONS)
     require(np.array_equal(vox, before), 'solar.inputs', 'API changed voxel input')
     valid = a['building_ids'] == 0
     require(np.array_equal(np.isfinite(result), valid), 'solar.mask', 'unexpected observer mask')
@@ -231,8 +230,7 @@ def solar_pair(current, no_canopy, a, grid, high, low, *, maximum_source_H=None)
         scene = VoxCity(VoxelGrid(terrain_only, meta), BuildingGrid(np.zeros(ids.shape), empty, np.zeros_like(ids), meta),
                         LandCoverGrid(np.ones(ids.shape, dtype=int), meta), DemGrid(a['effective_dem'], meta),
                         CanopyGrid(np.zeros(ids.shape), meta), extras={'rotation_angle':rotation})
-        result = get_direct_solar_irradiance_map(scene, AZIMUTH, ELEVATION, DNI, show_plot=False,
-                    view_point_height=1.5, include_building_roofs=False, tree_k=.6, tree_lad=1.)
+        result = get_direct_solar_irradiance_map(scene, AZIMUTH, ELEVATION, DNI, **B1_OPTIONS)
         require(np.isfinite(result[valid]).all(), 'control.mask', 'missing original observers')
         return np.where(valid, result, np.nan)
     terrain_solar = terrain_control()
@@ -287,10 +285,12 @@ def solar_pair(current, no_canopy, a, grid, high, low, *, maximum_source_H=None)
         status='PASS', api='get_direct_solar_irradiance_map', actual_api_calls=5,
         sun=dict(azimuth_deg=AZIMUTH, elevation_deg=ELEVATION, DNI_W_m2=DNI, rotation_deg=rotation,
                  direction_uv_up=direction.tolist(), flat_horizontal_W_m2=baseline, artificial_fixed_condition=True),
-        optics=dict(tree_k=.6, tree_lad=1., note='Uncalibrated homogeneous extinction/LAD assumptions'),
-        observer=dict(requested_height_m=1.5, kernel_index='ground_indices+int(1.5)=g+1',
+        optics=dict(tree_k=B1_OPTIONS['tree_k'], tree_lad=B1_OPTIONS['tree_lad'],
+                    note='Uncalibrated homogeneous extinction/LAD assumptions'),
+        observer=dict(requested_height_m=B1_OPTIONS['view_point_height'], kernel_index='ground_indices+int(1.5)=g+1',
                       nominal_H='D0_effective+g+1.5; identical in both cases; not measured 1.5m above source ground',
-                      common_columns=int(valid.sum()), excluded_building_columns=int((~valid).sum()), roofs=False),
+                      common_columns=int(valid.sum()), excluded_building_columns=int((~valid).sum()),
+                      roofs=B1_OPTIONS['include_building_roofs']),
         ROI=statistics(observed), outside_ROI=statistics(valid & ~roi),
         halo=dict(highest_known_occluder_edge_H=highest_edge, lowest_ROI_observer_H=lowest_observer,
                   full_AOI_maximum_source_H=maximum_source_H, conservative_edge_bound_H=conservative_edge,

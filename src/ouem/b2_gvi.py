@@ -16,17 +16,13 @@ import numpy as np
 import rasterio
 from affine import Affine
 
+from ouem.b2_metrics import METRIC, SETTINGS, check_result, distribution, observers
 from ouem.consumers.source_h_standard import Watch, strict_json
 from ouem.gis_visualization import inspect_run
 from ouem.komae_integration import environment, voxcity_provenance
 from ouem.native.building.source_h_geometry import require
+from ouem.runtime import memory_bytes
 
-METRIC = 'CPU weighted first-TREE view index'
-SETTINGS = dict(fast_path=False, mode=None, hit_values=(-2,), inclusion_mode=True,
-                tree_k=0.5, tree_lad=1.0, view_point_height=1.5,
-                N_azimuth=120, N_elevation=20, elevation_min_degrees=-30,
-                elevation_max_degrees=30, ray_sampling='grid',
-                include_building_roofs=False, obj_export=False)
 SCHEMA = 'ouem-b2-cpu-gvi-experiment/v0.1'
 
 
@@ -38,39 +34,6 @@ def sha(path):
 def write_json(path, data):
     with Path(path).open('x', encoding='utf-8') as stream:
         json.dump(data, stream, ensure_ascii=False, indent=2, allow_nan=False)
-
-
-def distribution(values):
-    values = np.asarray(values)
-    values = values[np.isfinite(values)]
-    if not values.size:
-        return dict(count=0)
-    return dict(count=int(values.size), zero=int((values == 0).sum()),
-                positive=int((values > 0).sum()), mean=float(values.mean()),
-                **dict(zip(('min', 'p05', 'median', 'p95', 'max'),
-                           map(float, np.percentile(values, [0, 5, 50, 95, 100])))))
-
-
-def observers(voxels, height=1.5, mesh=1.):
-    """Independent surface/observer diagnostic; no ray tracing or engine helper."""
-    shape = voxels.shape[:2]
-    index = np.full(shape, -1, dtype=np.int64)
-    selected = np.zeros(shape, dtype=bool)
-    valid = np.zeros(shape, dtype=bool)
-    for z in range(1, voxels.shape[2]):
-        above, below = voxels[:, :, z], voxels[:, :, z-1]
-        transition = (~selected & np.isin(above, (0, -2)) & ~np.isin(below, (0, -2)))
-        selected |= transition
-        allowed = transition & (below >= 0) & ~np.isin(below, (7, 8, 9))
-        index[allowed] = z + int(height / mesh)
-        valid |= allowed
-    capacity = valid & ((index < 0) | (index >= voxels.shape[2]))
-    require(not capacity.any(), 'B2.observer.capacity', 'selected observer outside Z; no finite-zero repair')
-    origin_class = np.full(shape, 127, dtype=np.int8)
-    i, j = np.where(valid)
-    origin_class[i, j] = voxels[i, j, index[i, j]]
-    require(np.isin(origin_class[valid], (0, -2)).all(), 'B2.observer.class', 'observer in opaque voxel')
-    return index, valid, origin_class
 
 
 def roi_window(roi):
@@ -144,33 +107,6 @@ def unchanged(saved):
     saved['upstream'].unchanged()
 
 
-def memory_bytes(*, peak=False):
-    """Process working set or its lifetime peak, using the standard library."""
-    if os.name == 'nt':
-        import ctypes
-        from ctypes import wintypes
-        class Counters(ctypes.Structure):
-            _fields_ = [('cb', wintypes.DWORD), ('PageFaultCount', wintypes.DWORD)] + [
-                (name, ctypes.c_size_t) for name in ('PeakWorkingSetSize', 'WorkingSetSize',
-                'QuotaPeakPagedPoolUsage', 'QuotaPagedPoolUsage', 'QuotaPeakNonPagedPoolUsage',
-                'QuotaNonPagedPoolUsage', 'PagefileUsage', 'PeakPagefileUsage')]
-        counters = Counters()
-        counters.cb = ctypes.sizeof(counters)
-        kernel = ctypes.windll.kernel32
-        kernel.GetCurrentProcess.restype = wintypes.HANDLE
-        query = ctypes.windll.psapi.GetProcessMemoryInfo
-        query.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
-        query.restype = wintypes.BOOL
-        if not query(kernel.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
-            raise OSError('GetProcessMemoryInfo failed')
-        return int(counters.PeakWorkingSetSize if peak else counters.WorkingSetSize)
-    # Linux RSS, for synthetic CI only. Targeted execution is ordinary Windows.
-    if peak:
-        from resource import getrusage, RUSAGE_SELF
-        return getrusage(RUSAGE_SELF).ru_maxrss * 1024
-    return int(Path('/proc/self/statm').read_text().split()[1])*os.sysconf('SC_PAGE_SIZE')
-
-
 def calculate(voxels, grid, threads=2):
     import matplotlib
     matplotlib.use('Agg')
@@ -213,13 +149,6 @@ def calculate(voxels, grid, threads=2):
                   working_set_end_bytes=samples[-1], memory_sample_interval_seconds=.1,
                   scope='Public API including JIT/cache loading, map and Agg plot/show; imports excluded')
     return result, timing
-
-
-def check_result(values, valid):
-    require(values.shape == valid.shape and values.dtype == np.float64, 'B2.result', 'wrong map shape/dtype')
-    require(np.array_equal(np.isfinite(values), valid) and np.isnan(values[~valid]).all(),
-            'B2.mask', 'unexpected API finite/NaN mask; no replacement')
-    require(np.all((values[valid] >= 0) & (values[valid] <= 1)), 'B2.range', 'outside dimensionless 0..1')
 
 
 def raster(path, values, affine, *, metric=METRIC, units='dimensionless'):
