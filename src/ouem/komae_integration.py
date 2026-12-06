@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import hashlib
 import importlib.metadata as metadata
-import importlib.util
 import json
 import math
 import os
@@ -23,7 +21,9 @@ from datetime import datetime, timezone
 from ouem.adapters.voxcity import VOXCITY_COMMIT, VOXCITY_VERSION
 from ouem.native.terrain import load_native_manifest, sha256_file
 from ouem.komae_contained import PocBlocked
-from ouem.runtime import validate_ouem_runtime
+from ouem.runtime import (
+    standard_voxcity_provenance, validate_ouem_runtime, verify_voxcity_provenance as _voxcity_provenance,
+)
 from ouem.study_area import load_study_area
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -148,54 +148,9 @@ def checkpoint(root, identity, report):
             time.sleep(0.05 * 2 ** attempt)
 
 
-def _voxcity_provenance(expected_version, expected_commit):
-    """Verify PEP 610 installation provenance and RECORD integrity, not upstream bytes."""
-    result = {"expected_version": expected_version, "expected_commit": expected_commit,
-              "verified": False, "method": "PEP 610 VCS origin + installed source RECORD hashes",
-              "limitation": "Not an independent comparison with the upstream Git tree."}
-    try:
-        dist = metadata.distribution("voxcity")
-        origin = json.loads(dist.read_text("direct_url.json") or "{}")
-        vcs = origin.get("vcs_info", {})
-        result.update(version=dist.version, commit=vcs.get("commit_id"), url=origin.get("url"))
-        if (dist.version != expected_version or vcs.get("vcs") != "git"
-                or vcs.get("commit_id") != expected_commit
-                or origin.get("url", "").lower().removesuffix(".git")
-                != "https://github.com/kunifujiwara/voxcity"
-                or origin.get("dir_info", {}).get("editable")):
-            raise Blocked("VoxCity pinned non-editable VCS installation is not established")
-        package = Path(dist.locate_file("voxcity")).resolve()
-        spec = importlib.util.find_spec("voxcity")
-        if spec is None or Path(spec.origin).resolve() != package / "__init__.py":
-            raise Blocked("VoxCity import is shadowed or cannot be located")
-        sources = {p.relative_to(package.parent).as_posix(): p for p in package.rglob("*.py")}
-        records = {str(p): p for p in (dist.files or [])}
-        if not sources:
-            raise Blocked("VoxCity installed sources are unavailable")
-        for name, path in sources.items():
-            entry = records.get(name)
-            if entry is None or entry.hash is None or entry.hash.mode != "sha256":
-                raise Blocked(f"VoxCity source lacks a SHA-256 RECORD entry: {name}")
-            actual = base64.urlsafe_b64encode(bytes.fromhex(sha256_file(path))).decode().rstrip("=")
-            if actual != entry.hash.value:
-                raise Blocked(f"VoxCity installed source differs from RECORD: {name}")
-        result.update(verified=True, checked_source_files=len(sources),
-                      source_content_sha256=content_hash({name: sha256_file(path) for name, path in sources.items()}))
-    except (OSError, ValueError, TypeError, metadata.PackageNotFoundError, Blocked) as exc:
-        result["reason"] = str(exc)
-    return result
-
-
 def voxcity_provenance():
     """Verify the historical Komae pin used by saved-run tooling."""
     return _voxcity_provenance(VOXCITY_VERSION, VOXCITY_COMMIT)
-
-
-def standard_voxcity_provenance():
-    """Verify the current project pin for new work and synthetic regressions."""
-    from ouem.runtime_evidence import STANDARD_VOXCITY_COMMIT, STANDARD_VOXCITY_VERSION
-
-    return _voxcity_provenance(STANDARD_VOXCITY_VERSION, STANDARD_VOXCITY_COMMIT)
 
 
 def environment():

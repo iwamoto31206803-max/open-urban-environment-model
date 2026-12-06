@@ -20,7 +20,7 @@ import numpy as np
 from pyproj import Transformer
 import shapely
 
-from ouem.b2_gvi import memory_bytes
+from ouem.runtime import memory_bytes
 
 BOUNDS = (-34329, -33717, -34233, -33621)  # EPSG:6677, 96 m square
 STOP_ID = "bldg_83ef12a8-8044-4e5e-870f-870ae08bd8f4"

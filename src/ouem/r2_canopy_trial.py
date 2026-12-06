@@ -15,10 +15,12 @@ import numpy as np
 from pyproj import Transformer
 import rasterio
 
-from ouem.b2_gvi import SETTINGS, distribution, memory_bytes, observers
+from ouem.b1_conditions import B1
+from ouem.b2_metrics import SETTINGS, distribution, observers
 from ouem.height_envelope import sample_raster
 from ouem.r1_base_city import sha, snapshot, source_tin, write
 from ouem.r1_base_city_audit import frames
+from ouem.runtime import memory_bytes
 
 VOXCITY = "fa212656305328a9a657973bae26f352bfe813bc"
 RELEASE = "dinov3_global_chm_v2_ml3"
@@ -203,7 +205,7 @@ def boundary_diagnostic(city, arrays, spatial):
                       where=np.abs(direction) > 1e-12)
         return t[:, :2].min(axis=1), t[:, 2]
 
-    sun = direction_to_axis_vector(135, 35, rotation)
+    sun = direction_to_axis_vector(B1["azimuth_degrees_ori"], B1["elevation_degrees"], rotation)
     horizontal, vertical = exit_times(sun)
     # The known occupied top is an edge, not the height of the highest observer.
     occupied_top = np.where(city.voxels.classes != AIR, np.arange(shape[2])+1, 0).max()

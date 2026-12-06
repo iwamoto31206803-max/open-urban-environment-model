@@ -9,7 +9,8 @@ from time import perf_counter
 import numpy as np
 from pyproj import Transformer
 
-from ouem.b2_gvi import METRIC, SETTINGS, memory_bytes
+from ouem.b1_conditions import B1
+from ouem.b2_metrics import METRIC, SETTINGS
 from ouem.r1_base_city import rectangle, run as build_base, sha, snapshot, source_tin, write
 from ouem.r1_base_city_audit import frames
 from ouem.r2_canopy_trial import (
@@ -17,9 +18,10 @@ from ouem.r2_canopy_trial import (
     identify, require, source_sample, verify_footprint, write_gis,
 )
 from ouem.r2_cpu_evaluation import (
-    B1, QUANTITIES, check_runtime, evaluate, matched_observers, photo_dates, plot_evaluation,
+    QUANTITIES, check_runtime, evaluate, matched_observers, photo_dates, plot_evaluation,
     read_back as read_gis, statistics, validate_maps,
 )
+from ouem.runtime import memory_bytes
 
 GIS = QUANTITIES | {"roi": "central half of each model axis"}
 SETTINGS_BASE = dict(meshsize=1., dem_source="CityGML Terrain", land_cover_source="CityGML",
@@ -148,7 +150,8 @@ def run(config_path, config, bounds, source_audit, base_dir, out):
         peak_working_set_bytes=memory_bytes(peak=True), display_affine_max_error_m=gis_errors,
         codes={name: sha(Path(__file__).with_name(name)) for name in
                ("r3_city.py", "r1_base_city.py", "r1_base_city_audit.py", "r2_canopy_trial.py",
-                "r2_cpu_evaluation.py", "b2_gvi.py", "height_envelope.py")},
+                "r2_cpu_evaluation.py", "b1_conditions.py", "b2_metrics.py", "height_envelope.py",
+                "runtime.py", "runtime_evidence.py")},
         outputs={path.name: identify(path) for path in sorted(out.iterdir())},
         scientific_validation="NOT_VERIFIED", formal_acceptance="NOT_VERIFIED"))
 
