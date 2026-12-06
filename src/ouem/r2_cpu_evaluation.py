@@ -147,7 +147,7 @@ def read_pair(base_path, trial, dates, source_record):
     return current, absent, geometry, saved, inputs, source_link
 
 
-def matched_observers(current, absent, geometry, saved):
+def matched_observers(current, absent, geometry, saved=None):
     index, valid, origin = observers(current.voxels.classes)
     other, valid_other, origin_other = observers(absent.voxels.classes)
     np.testing.assert_array_equal(index, other)
@@ -157,8 +157,9 @@ def matched_observers(current, absent, geometry, saved):
     evidence = dict(observer_index=index, observer_valid=valid, observer_class=origin,
                     observer_lon=np.where(valid, geometry["lon"], np.nan),
                     observer_lat=np.where(valid, geometry["lat"], np.nan), observer_z=np.where(valid, z, np.nan))
-    for key, values in evidence.items():
-        np.testing.assert_array_equal(values, saved[key], err_msg=key)
+    if saved is not None:
+        for key, values in evidence.items():
+            np.testing.assert_array_equal(values, saved[key], err_msg=key)
     return evidence | {"observer_origin": np.where(valid, origin, np.nan)}
 
 
@@ -205,11 +206,11 @@ def evaluate(current, absent, valid):
     return maps, duration
 
 
-def statistics(maps, observer, roi):
+def statistics(maps, observer, roi, *, roi_name="central_48m"):
     valid = observer["observer_valid"]
     origins = observer["observer_class"]
     result = {}
-    for name, region in (("full_model", np.ones_like(valid)), ("central_48m", roi)):
+    for name, region in (("full_model", np.ones_like(valid)), (roi_name, roi)):
         selected = region & valid
         result[name] = dict(cells=int(region.sum()), observers=int(selected.sum()),
                             excluded=int((region & ~valid).sum()),
@@ -228,12 +229,13 @@ def plot_evaluation(out, maps, geometry, observer, roi, building):
     context.contourf(geometry["tree"], levels=[.5, 1.5], colors=["#31835a"])
     context.contour(building, levels=[.5], colors="#555555", linewidths=.45)
     context.set_title("Valid observers, TREE and buildings")
+    b2_scale = float(np.nanmax(maps["b2_current"])) or 1.
     maps_for_display = (
         ("b1_current", "B1 Current", "magma", HORIZONTAL_BEAM, "W/m²"),
         ("b1_no_canopy", "B1 No-Canopy", "magma", HORIZONTAL_BEAM, "W/m²"),
         ("b1_reduction", "B1 reduction", "inferno", HORIZONTAL_BEAM, "W/m²"),
-        ("b2_current", "B2 Current", "YlGn", float(np.nanmax(maps["b2_current"])), "Index"),
-        ("b2_no_canopy", "B2 No-Canopy", "YlGn", float(np.nanmax(maps["b2_current"])), "Index"),
+        ("b2_current", "B2 Current", "YlGn", b2_scale, "Index"),
+        ("b2_no_canopy", "B2 No-Canopy", "YlGn", b2_scale, "Index"),
     )
     for panel, (key, title, cmap, upper, label) in zip(axes, maps_for_display, strict=True):
         colours = plt.get_cmap(cmap).with_extremes(bad="#b9b9b9")
@@ -284,14 +286,14 @@ def run(base, trial, dates, source_audit, out):
           outputs={path.name: identify(path) for path in sorted(out.iterdir())}))
 
 
-def read_back(out):
+def read_back(out, *, quantities=QUANTITIES):
     import rasterio
 
     report = json.loads((out/"report.json").read_text(encoding="utf-8"))
     for name, value in report["outputs"].items():
         identify(out/name, value["sha256"])
     with np.load(out/"diagnostics.npz") as arrays:
-        for name, quantity in QUANTITIES.items():
+        for name, quantity in quantities.items():
             expected = arrays[name][::-1]
             with rasterio.open(out/f"{name}.tif") as ds:
                 require(ds.crs.to_epsg() == 6677 and ds.transform.e < 0 and ds.transform.a > 0
@@ -305,7 +307,7 @@ def read_back(out):
                 error = np.hypot(x-arrays["easting"][::-1], y-arrays["northing"][::-1]).max()
                 require(np.isclose(error, report["display_affine_max_error_m"][name], rtol=0., atol=1e-9),
                         f"GIS centre mismatch: {name}")
-    write(out/"readback.json", dict(rasters=list(QUANTITIES), crs=6677, all_output_hashes_verified=True))
+    write(out/"readback.json", dict(rasters=list(quantities), crs=6677, all_output_hashes_verified=True))
 
 
 def main():

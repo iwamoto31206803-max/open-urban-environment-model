@@ -1,0 +1,8 @@
+{
+  "bounds_6677": [-22612, -39932, -22492, -39812],
+  "dataset": "data/work/r1-255/dataset",
+  "chm_receipt": "data/work/meta_chmv2_komae_acquisition_20261025/acquisition-record.json",
+  "chm_tile": "data/raw/canopy/meta_chmv2_komae_acquisition_20261025/1330021123.tif",
+  "image_dates": "data/work/height-envelope-phase-a/komae-20261026-01/1330021123-observation-metadata.geojson",
+  "image_dates_sha256": "5af4b3790333db554c001220320fc20336a71292020be26f629200a07f1b1301"
+}

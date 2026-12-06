@@ -14,6 +14,9 @@ See the bounded R1 demonstrations in
 [Kunitachi](docs/experiments/R1_CITYGML_BASE_CITY_20261203.md) and
 [Komae](docs/experiments/R1_CITYGML_LOD2_KOMAE_20261204.md), and the
 [R2 canopy placement and CPU evaluation](docs/experiments/R2_CHMV2_CANOPY_TRIAL_20261204.md).
+The [R3 run guide and evidence](docs/experiments/R3_COMMON_E2E_20261206.md)
+show how to use `python -m ouem.r3_city` to build or reuse a Base City, evaluate
+B1/B2 and verify GeoTIFFs for both AOIs with the same entry point.
 
 [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md) retains the Generation 1 design and inherited
 B1/B2 definitions. [Roadmap v0.2](docs/planning/OUEM_Integrated_Roadmap_v0.2.md)

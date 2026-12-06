@@ -95,12 +95,11 @@ def compare_placement(city, spatial, apply_canopy):
     seat, has_surface = ground_seat(base, dem, z0)
     lo, hi, tin_lo, tin_hi = intervals(spatial, seat, z0)
     present = spatial["horizontal"] == PRESENT
-    require(present.any() and (spatial["horizontal"] == ABSENT).any(), "Scene requires H>0 and H=0")
     require(min(lo.min(), tin_lo.min()) >= 0, "Crown interval below model origin")
     # Continuous upper endpoints can exceed the model even when rounded ends fit.
     hag_continuous_layers = seat + spatial["hag_top"]
-    required_hag = max(int(hi.max()), int(np.ceil(hag_continuous_layers[present].max())))
-    required_tin = max(int(tin_hi.max()), int(np.ceil((spatial["tin_z_top"][present] - z0).max())))
+    required_hag = max(int(hi.max()), int(np.ceil(hag_continuous_layers[present].max(initial=0))))
+    required_tin = max(int(tin_hi.max()), int(np.ceil((spatial["tin_z_top"][present] - z0).max(initial=0))))
     shared_nz = max(original_nz, required_hag)
     no_canopy = copy.deepcopy(city)
     no_canopy.voxels.classes = np.pad(base, ((0, 0), (0, 0), (0, shared_nz-original_nz)))
@@ -210,7 +209,8 @@ def boundary_diagnostic(city, arrays, spatial):
     occupied_top = np.where(city.voxels.classes != AIR, np.arange(shape[2])+1, 0).max()
     positive = spatial["horizontal"] == PRESENT
     hag_top = arrays["ground_or_fallback_z"][positive] + spatial["hag_top"][positive]
-    known_top = max(occupied_top, hag_top.max()-z0, spatial["tin_z_top"][positive].max()-z0)
+    known_top = max(occupied_top, (hag_top-z0).max(initial=0),
+                    (spatial["tin_z_top"][positive]-z0).max(initial=0))
     b1_below_known = horizontal < (known_top-origins[:, 2])/sun[2]
     b1_box = horizontal < vertical
     settings = SETTINGS
@@ -364,6 +364,9 @@ def run(r1, acquisition, out):
           horizontal_counts={str(i): int((spatial["horizontal"] == i).sum()) for i in range(3)},
           absolute_invalid=int((~spatial["absolute_valid"]).sum()), tin_max_overlap_spread_m=conflicts,
           footprint_window=footprint))
+    require(not spatial["absolute_valid"].all() or
+            ((spatial["horizontal"] == PRESENT).any() and (spatial["horizontal"] == ABSENT).any()),
+            "Scene requires H>0 and H=0")
     current, no_canopy, stats, arrays, tin_air = compare_placement(city, spatial, reapply_canopy)
     z0 = float(city.extras["voxel_min_z"])
     observer_qa, observer_arrays = observer_diagnostic(current, no_canopy, tin_air, lon, lat, z0)
