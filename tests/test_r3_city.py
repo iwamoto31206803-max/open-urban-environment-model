@@ -3,9 +3,10 @@ from pathlib import Path
 import subprocess
 import sys
 
+import numpy as np
 import pytest
 
-from ouem.r3_city import SETTINGS_BASE, inputs_for_placement, load_base, load_config
+from ouem.r3_city import SETTINGS_BASE, inputs_for_placement, load_base, load_config, occupied_tree_edges, voxel_ram_limit
 
 
 @pytest.mark.parametrize(("scene", "size"), [("kunitachi", 96), ("komae", 120)])
@@ -30,6 +31,36 @@ def test_base_cannot_be_reused_for_a_different_aoi(tmp_path):
     manifest.write_text(json.dumps(dict(analysis_bounds_6677=bounds, south_up=True, settings=SETTINGS_BASE)))
     with pytest.raises(ValueError, match="AOI or orientation"):
         load_base(tmp_path, [4, 0, 12, 10])
+
+
+@pytest.mark.parametrize("value", [False, 0, 255, 1025, "512", None, float("inf"), float("nan")])
+def test_allocation_limit_rejects_unsupported_values(value):
+    with pytest.raises(ValueError, match="256 to 1024 MiB"):
+        voxel_ram_limit({"max_voxel_ram_mb": value})
+
+
+def test_default_and_explicit_allocation_limits():
+    assert voxel_ram_limit({}) == 256.
+    assert voxel_ram_limit({"max_voxel_ram_mb": 512}) == 512.
+    assert voxel_ram_limit({"max_voxel_ram_mb": 1024}) == 1024.
+
+
+def test_base_allocation_limit_matches_scene_before_hdf5_load(tmp_path):
+    bounds = [0, 0, 8, 10]
+    manifest = tmp_path/"manifest.json"
+    manifest.write_text(json.dumps(dict(analysis_bounds_6677=bounds, south_up=True,
+                                        settings=SETTINGS_BASE | {"max_voxel_ram_mb": 512})))
+    with pytest.raises(ValueError, match="allocation limit differs from the scene"):
+        load_base(tmp_path, bounds)
+
+
+def test_tree_edges_cover_empty_disjoint_and_last_layers():
+    tree = np.array([[[False, False, False, False],
+                      [True, False, True, False],
+                      [False, False, False, True]]])
+    lower, upper = occupied_tree_edges(tree, -3.25)
+    np.testing.assert_array_equal(lower, [[np.nan, -3.25, -0.25]])
+    np.testing.assert_array_equal(upper, [[np.nan, -0.25, 0.75]])
 
 
 def test_failed_acquisition_is_not_a_canopy_input(tmp_path):

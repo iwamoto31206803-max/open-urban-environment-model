@@ -208,7 +208,8 @@ def boundary_diagnostic(city, arrays, spatial):
     sun = direction_to_axis_vector(B1["azimuth_degrees_ori"], B1["elevation_degrees"], rotation)
     horizontal, vertical = exit_times(sun)
     # The known occupied top is an edge, not the height of the highest observer.
-    occupied_top = np.where(city.voxels.classes != AIR, np.arange(shape[2])+1, 0).max()
+    occupied_layers = (city.voxels.classes != AIR).any(axis=(0, 1))
+    occupied_top = int(np.flatnonzero(occupied_layers).max(initial=-1)) + 1
     positive = spatial["horizontal"] == PRESENT
     hag_top = arrays["ground_or_fallback_z"][positive] + spatial["hag_top"][positive]
     known_top = max(occupied_top, (hag_top-z0).max(initial=0),
