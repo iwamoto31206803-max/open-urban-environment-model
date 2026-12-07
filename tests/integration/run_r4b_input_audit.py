@@ -107,17 +107,18 @@ def overlaps(candidates):
     return sorted(matches, key=lambda row: row["smaller_hull_fraction"], reverse=True)
 
 
-def audit_buildings(out):
+def audit_buildings(out, *, bounds=None, source=None, read_rectangle=None):
     from voxcitygml.citygml.parser import parse_citygml_directory
 
-    bounds = study_bounds(1024)
+    bounds = study_bounds(1024) if bounds is None else bounds
     padded = [v + d for v, d in zip(bounds, (-20, -20, 20, 20), strict=True)]
     halo = shapely.box(*padded)
     model = shapely.box(*bounds)
-    rect = r1.rectangle(bounds, pad=20)
+    rect = r1.rectangle(bounds, pad=20) if read_rectangle is None else read_rectangle
     nominal = shapely.Polygon(rect)
     municipal = city_shapes()
-    source = read(R4A/"larger-input-screen.json")["1024"]["members"]
+    if source is None:
+        source = read(R4A/"larger-input-screen.json")["1024"]["members"]
     index, zip_rows = receipt_index()
     one = {code: mesh_box(code).intersection(nominal).area for code in source}
     if any(area <= 0 for area in one.values()) or not nominal.difference(
@@ -201,6 +202,8 @@ def audit_buildings(out):
              engine_bbox_only=sorted(actual.keys()-expected)))
     if not expected.issubset(actual):
         raise ValueError("Public parse omitted original buildings intersecting the read halo")
+    return [min(float(m.vertices[:, 2].min()) for m in collection.buildings),
+            max(float(m.vertices[:, 2].max()) for m in collection.buildings)]
 
 
 def audit_support(out):

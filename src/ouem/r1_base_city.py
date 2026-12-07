@@ -24,6 +24,7 @@ from ouem.runtime import memory_bytes
 
 BOUNDS = (-34329, -33717, -34233, -33621)  # EPSG:6677, 96 m square
 STOP_ID = "bldg_83ef12a8-8044-4e5e-870f-870ae08bd8f4"
+DEFAULT_VOXEL_RAM_MB = 256.
 GML = "{http://www.opengis.net/gml}"
 BLDG = "{http://www.opengis.net/citygml/building/2.0}"
 TRIANGLE = b"<gml:Triangle>"
@@ -234,7 +235,7 @@ def span(values):
     return [float(np.min(values)), float(np.median(values)), float(np.max(values))]
 
 
-def run(dataset, out, bounds=BOUNDS, source_ids=None):
+def run(dataset, out, bounds=BOUNDS, source_ids=None, *, max_voxel_ram_mb=DEFAULT_VOXEL_RAM_MB):
     from voxcitygml import generate_voxcity, VoxelizerConfig
     from voxcitygml.grid_utils import compute_grid_params
     from voxcity.io import save_h5, load_h5
@@ -258,7 +259,7 @@ def run(dataset, out, bounds=BOUNDS, source_ids=None):
                           dem_source="CityGML Terrain", buffer_meters=20., flatten_water_dem=False,
                           building_lod=None, n_workers=1, include_bridges=False, use_parse_cache=False,
                           output_dir=str(out), gridvis=False, save_output=False,
-                          use_3d_voxelizer=True, max_voxel_ram_mb=256.)
+                          use_3d_voxelizer=True, max_voxel_ram_mb=max_voxel_ram_mb)
     start = perf_counter()
     city = generate_voxcity(cfg)
     wall = perf_counter()-start

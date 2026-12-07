@@ -44,7 +44,7 @@ def headroom(root):
                 disk_free_bytes=shutil.disk_usage(root).free)
 
 
-def stop_reason(system, private_bytes, budget, elapsed):
+def stop_reason(system, private_bytes, budget, elapsed, *, max_seconds=SECONDS):
     if system["available_bytes"] < RESERVE:
         return "physical RAM reserve"
     if system["commit_limit_bytes"] - system["commit_bytes"] < RESERVE:
@@ -53,12 +53,16 @@ def stop_reason(system, private_bytes, budget, elapsed):
         return "disk reserve"
     if private_bytes > budget:
         return "experiment private commit budget"
-    if elapsed >= SECONDS:
-        return "30 minute stage limit"
+    if elapsed >= max_seconds:
+        return f"{max_seconds/60:g} minute stage limit"
     return None
 
 
-def monitor(log, budget, args, *, worker_path=__file__):
+def monitor(log, budget, args, *, worker_path=__file__, max_seconds=SECONDS):
+    if type(max_seconds) is not int or not (
+        max_seconds == SECONDS or args[0] == "run" and SECONDS < max_seconds <= 3600
+    ):
+        raise ValueError("Only run can extend the 30 minute monitor limit, up to 60 minutes")
     import psutil  # Already present in the approved experimental venv.
 
     initial = headroom(log.parent)
@@ -93,7 +97,7 @@ def monitor(log, budget, args, *, worker_path=__file__):
                     except psutil.NoSuchProcess:
                         continue
                 private = sum(p["private"] for p in processes)
-                reason = stop_reason(system, private, budget, elapsed)
+                reason = stop_reason(system, private, budget, elapsed, max_seconds=max_seconds)
                 samples.write(json.dumps(dict(at=time.time(), seconds=elapsed, **system, processes=processes,
                                               reason=reason)) + "\n")
                 samples.flush()
@@ -114,7 +118,7 @@ def monitor(log, budget, args, *, worker_path=__file__):
             child.wait()
         summary = dict(status="STOPPED" if reason else "PASS" if child.returncode == 0 else "FAILED",
                        reason=reason, exit_code=child.returncode, seconds=time.monotonic()-started,
-                       initial=initial, final=headroom(log.parent), budget_bytes=budget)
+                       initial=initial, final=headroom(log.parent), budget_bytes=budget, max_seconds=max_seconds)
         log.with_suffix(".status.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
         print(json.dumps(summary), flush=True)
         return 1 if reason else child.returncode
