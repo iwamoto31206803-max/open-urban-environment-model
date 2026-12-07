@@ -93,29 +93,42 @@ def clip_tin_stream(src, out, bbox):
     return dict(total_triangles=total, retained_triangles=kept, decompressed_bytes=nbytes, lonlat_bbox=bbox)
 
 
-def source_tin(tin, lon, lat):
-    """Independently interpolate on the supplied triangles, without retriangulation."""
+def tin_triangles(tin):
+    """Read original lat/lon/H triangle vertices from a staged PLATEAU member."""
     root = ET.parse(tin).getroot()
-    triangles = np.array([[float(x) for x in e.text.split()]
-                          for e in root.iter(GML + "posList")]).reshape(-1, 4, 3)[:, :3]
-    polygons = shapely.polygons(triangles[:, :, [1, 0]])
-    cells, faces = shapely.STRtree(polygons).query(
-        shapely.points(lon.ravel(), lat.ravel()), predicate="intersects")
-    covered = np.bincount(cells, minlength=lon.size) > 0
-    if not covered.all():
-        raise ValueError(f"Original TIN omits {np.count_nonzero(~covered)} actual cell centres")
-    v = triangles[faces]
-    x = lon.ravel()[cells] - v[:, 0, 1]
-    y = lat.ravel()[cells] - v[:, 0, 0]
-    a, b = v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]
+    return np.array([[float(x) for x in e.text.split()]
+                     for e in root.iter(GML + "posList")]).reshape(-1, 4, 3)[:, :3]
+
+
+def interpolate_tin(triangles, lon, lat):
+    """Evaluate the selected original planes at the corresponding coordinates."""
+    x = lon - triangles[:, 0, 1]
+    y = lat - triangles[:, 0, 0]
+    a, b = triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
     det = a[:, 1]*b[:, 0] - a[:, 0]*b[:, 1]
     if (det == 0).any():
         raise ValueError("Degenerate source triangle covers a grid centre")
-    z = v[:, 0, 2] + (x*b[:, 0]-y*b[:, 1])/det*a[:, 2] + (a[:, 1]*y-a[:, 0]*x)/det*b[:, 2]
+    return triangles[:, 0, 2] + (x*b[:, 0]-y*b[:, 1])/det*a[:, 2] + (a[:, 1]*y-a[:, 0]*x)/det*b[:, 2]
+
+
+def tin_heights(triangles, lon, lat):
+    """Return the minimum and maximum height on every supported centre."""
+    polygons = shapely.polygons(triangles[:, :, [1, 0]])
+    cells, faces = shapely.STRtree(polygons).query(
+        shapely.points(lon.ravel(), lat.ravel()), predicate="intersects")
+    z = interpolate_tin(triangles[faces], lon.ravel()[cells], lat.ravel()[cells])
     lo, hi = np.full(lon.size, np.inf), np.full(lon.size, -np.inf)
     np.minimum.at(lo, cells, z)
     np.maximum.at(hi, cells, z)
-    return lo.reshape(lon.shape), float(np.max(hi-lo))
+    return lo.reshape(lon.shape), hi.reshape(lon.shape)
+
+
+def source_tin(tin, lon, lat):
+    """Independently interpolate on the supplied triangles, without retriangulation."""
+    lo, hi = tin_heights(tin_triangles(tin), lon, lat)
+    if not np.isfinite(lo).all():
+        raise ValueError(f"Original TIN omits {np.count_nonzero(~np.isfinite(lo))} actual cell centres")
+    return lo, float(np.max(hi-lo))
 
 
 def stage(building, terrain, land_use, names, out, bounds, sizes, original):
