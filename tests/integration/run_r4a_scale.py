@@ -58,7 +58,7 @@ def stop_reason(system, private_bytes, budget, elapsed):
     return None
 
 
-def monitor(log, budget, args):
+def monitor(log, budget, args, *, worker_path=__file__):
     import psutil  # Already present in the approved experimental venv.
 
     initial = headroom(log.parent)
@@ -67,7 +67,7 @@ def monitor(log, budget, args):
     ) - RESERVE:
         raise RuntimeError(f"Insufficient initial headroom for {budget} bytes: {initial}")
     with log.with_suffix(".samples.jsonl").open("x", encoding="utf-8") as samples, log.open("x", encoding="utf-8") as output:
-        child = subprocess.Popen([sys.executable, "-u", "-B", __file__, "worker", *args],
+        child = subprocess.Popen([sys.executable, "-u", "-B", worker_path, "worker", *args],
                                  stdout=output, stderr=subprocess.STDOUT)
         root = psutil.Process(child.pid)
         seen = {root.pid: root}
