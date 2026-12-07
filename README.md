@@ -21,6 +21,8 @@ The [R4-A scale record](docs/experiments/R4A_CPU_SCALE_20261206.md)
 reports the completed scales and their resource use in the 1 m CPU trials in Kunitachi.
 The [R4-B input audit](docs/experiments/R4B_MULTI_MEMBER_20261207.md)
 records the six-member building check and the terrain coverage gap at 1024 m.
+The [R4-B2 terrain audit](docs/experiments/R4B2_TIN_ELIGIBILITY_20261207.md)
+records the coverage and elevation conflicts across the three original TINs.
 
 [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md) retains the Generation 1 design and inherited
 B1/B2 definitions. [Roadmap v0.2](docs/planning/OUEM_Integrated_Roadmap_v0.2.md)
