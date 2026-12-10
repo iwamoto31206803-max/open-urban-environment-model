@@ -29,6 +29,8 @@ The [R4-C scale record](docs/experiments/R4C_CPU_2048_20261207.md)
 documents the 2048 m CPU trial near the former M4 site using saved inputs.
 The [R5-A solar trial](docs/experiments/R5A_KOMAE_INSTANT_SOLAR_20261208.md)
 shows how to reuse the saved Komae pair for timestamped direct, diffuse and global CPU irradiance with `python -m ouem.r5_instant_solar`.
+The [R5-B cumulative solar trial](docs/experiments/R5B_KOMAE_CUMULATIVE_SOLAR_20261210.md)
+records the day and August totals from the saved Komae pair and the Chofu TMYx EPW.
 
 [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md) retains the Generation 1 design and inherited
 B1/B2 definitions. [Roadmap v0.2](docs/planning/OUEM_Integrated_Roadmap_v0.2.md)
