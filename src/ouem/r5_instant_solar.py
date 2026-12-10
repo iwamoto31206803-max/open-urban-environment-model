@@ -79,11 +79,17 @@ def check_pair(models, geometry, expected):
     return observer
 
 
+def model_location(geometry):
+    to_lonlat = Transformer.from_crs(6677, 4326, always_xy=True)
+    lon, lat = to_lonlat.transform(float(geometry["easting"].mean()), float(geometry["northing"].mean()))
+    return dict(lon=lon, lat=lat, method="inverse EPSG:6677 of mean actual cell-centre easting/northing")
+
+
 def solar_positions(geometry):
     from voxcity.simulator.solar.temporal import get_solar_positions_astral
 
-    to_lonlat = Transformer.from_crs(6677, 4326, always_xy=True)
-    lon, lat = to_lonlat.transform(float(geometry["easting"].mean()), float(geometry["northing"].mean()))
+    location = model_location(geometry)
+    lon, lat = location["lon"], location["lat"]
     positions = get_solar_positions_astral(list(TIMES.values()), lon, lat)
     result = {}
     for label, stamp in TIMES.items():
@@ -92,15 +98,15 @@ def solar_positions(geometry):
         result[label] = dict(jst=stamp.isoformat(), utc=stamp.astimezone(timezone.utc).isoformat(),
                              azimuth=azimuth, elevation=elevation,
                              beam_limit=float(DNI*np.sin(np.deg2rad(elevation))))
-    return dict(lon=lon, lat=lat, method="inverse EPSG:6677 of mean actual cell-centre easting/northing"), result
+    return location, result
 
 
-def check_map(name, values, valid, upper):
+def check_map(name, values, valid, upper, *, tolerance=TOL, unit="W/m²"):
     require(values.shape == valid.shape and values.dtype == np.float64
             and np.array_equal(np.isfinite(values), valid) and np.isnan(values[~valid]).all(),
             f"{name}: shape/dtype or finite/NaN mask differs from saved observers")
-    require(((values[valid] >= -TOL) & (values[valid] <= upper + TOL)).all(),
-            f"{name}: irradiance or reduction outside 0..{upper} W/m²")
+    require(((values[valid] >= -tolerance) & (values[valid] <= upper + tolerance)).all(),
+            f"{name}: irradiance or reduction outside 0..{upper} {unit}")
 
 
 def combine_maps(components, valid, positions):
@@ -187,12 +193,7 @@ def plot(path, maps, positions):
     plt.close(fig)
 
 
-def run(pair, source_audit, out):
-    import matplotlib
-
-    matplotlib.use("Agg")
-    require(not out.exists(), "Use a new R5-A output directory")
-    started = perf_counter()
+def checked_runtime(source_audit):
     runtime = check_runtime(source_audit)
     audited = json.loads(source_audit.read_text(encoding="utf-8"))["candidate"]["voxcity"]
     source_hashes = json.dumps(audited["files"], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -202,6 +203,16 @@ def run(pair, source_audit, out):
             "VoxCity sources differ from the fixed #259 audit")
     verified["matches_source_audit"] = True
     runtime["packages"].update({name: metadata.version(name) for name in ("astral", "pandas")})
+    return runtime
+
+
+def run(pair, source_audit, out):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    require(not out.exists(), "Use a new R5-A output directory")
+    started = perf_counter()
+    runtime = checked_runtime(source_audit)
     models, geometry, observer, expected, inputs = saved_pair(pair)
     inputs["upstream_source_audit"] = identify(source_audit)
     location, positions = solar_positions(geometry)
