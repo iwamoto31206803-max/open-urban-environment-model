@@ -27,6 +27,8 @@ The [R4-B3 scale record](docs/experiments/R4B3_KUNITACHI_1024_20261207.md)
 documents the complete 1024 m CPU trial using the single Kunitachi TIN.
 The [R4-C scale record](docs/experiments/R4C_CPU_2048_20261207.md)
 documents the 2048 m CPU trial near the former M4 site using saved inputs.
+The [R5-A solar trial](docs/experiments/R5A_KOMAE_INSTANT_SOLAR_20261208.md)
+shows how to reuse the saved Komae pair for timestamped direct, diffuse and global CPU irradiance with `python -m ouem.r5_instant_solar`.
 
 [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md) retains the Generation 1 design and inherited
 B1/B2 definitions. [Roadmap v0.2](docs/planning/OUEM_Integrated_Roadmap_v0.2.md)
