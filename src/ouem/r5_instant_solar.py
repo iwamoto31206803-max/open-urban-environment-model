@@ -39,14 +39,23 @@ QUANTITIES = {map_name(metric, time, scenario): "W/m²" for time in TIMES for me
               for scenario in (*SCENARIOS, "reduction")}
 
 
-def saved_pair(pair):
+def saved_pair(pair, *, report_sha=None):
     from voxcity.io import load_h5
 
     report_path = pair/"report.json"
-    inputs = {"report.json": identify(report_path), "readback.json": identify(pair/"readback.json")}
+    inputs = {"report.json": identify(report_path, report_sha), "readback.json": identify(pair/"readback.json")}
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    require(report["bounds_6677"] == BOUNDS and tuple(report["model_shape"]) == SHAPE,
-            "Expected the original R3 Komae 120 m scene")
+    bounds, shape = report["bounds_6677"], tuple(report["model_shape"])
+    west, south, east, north = bounds
+    observers = report["statistics"]["full_model"]["observers"]
+    if report_sha is None:  # Original R5-A/B/C examples.
+        require(bounds == BOUNDS and shape == SHAPE and observers == OBSERVERS,
+                "Expected the original R3 Komae 120 m scene")
+    require(len(shape) == 3 and all(type(n) is int and n > 0 for n in shape)
+            and shape[:2] == (north-south, east-west) and type(observers) is int
+            and 0 < observers <= shape[0]*shape[1], "Invalid saved R3 bounds, shape or observer count")
+    require({"current.h5", "no_canopy.h5", "diagnostics.npz"} <= report["outputs"].keys(),
+            "Saved R3 report lacks the scenario or diagnostic SHA")
     for name, identity in report["outputs"].items():
         inputs[name] = identify(pair/name, identity["sha256"])
     models = {scenario: load_h5(pair/f"{scenario}.h5") for scenario in SCENARIOS}
@@ -54,16 +63,23 @@ def saved_pair(pair):
         keys = ("lon", "lat", "easting", "northing", "roi", "observer_index", "observer_valid",
                 "observer_class", "observer_lon", "observer_lat", "observer_z")
         geometry = {key: data[key] for key in keys}
-    observer = check_pair(models, geometry, report["scenario_snapshots"])
+    observer = check_pair(models, geometry, report["scenario_snapshots"], model_shape=shape, observer_count=observers)
+    require(((west < geometry["easting"]) & (geometry["easting"] < east)
+             & (south < geometry["northing"]) & (geometry["northing"] < north)).all(),
+            "Saved real cell centres fall outside declared R3 bounds")
+    rows, cols = shape[:2]
+    roi = np.zeros((rows, cols), dtype=bool)
+    roi[rows//4:rows-rows//4, cols//4:cols-cols//4] = True
+    np.testing.assert_array_equal(geometry["roi"], roi, err_msg="Saved central-half mask differs")
     return models, geometry, observer, report["scenario_snapshots"], inputs
 
 
-def check_pair(models, geometry, expected):
+def check_pair(models, geometry, expected, *, model_shape=SHAPE, observer_count=OBSERVERS):
     current, absent = (models[scenario] for scenario in SCENARIOS)
     # No-Canopy supplies the reference occupancy of the archived pair.
     assert_pair(absent, current, absent)
     for scenario, model in models.items():
-        require(model.voxels.classes.shape == SHAPE and model.voxels.meta.meshsize == 1.,
+        require(model.voxels.classes.shape == model_shape and model.voxels.meta.meshsize == 1.,
                 f"Unexpected saved grid for {scenario}")
         require(json.loads(json.dumps(snapshot(model))) == expected[scenario],
                 f"Saved scenario data differs for {scenario}")
@@ -75,7 +91,8 @@ def check_pair(models, geometry, expected):
     for key, axis in zip(("easting", "northing"), xy, strict=True):
         np.testing.assert_array_equal(axis, geometry[key], err_msg=key)
     observer = matched_observers(current, absent, geometry, geometry)
-    require(int(observer["observer_valid"].sum()) == OBSERVERS, "Expected 7,511 common valid observers")
+    require(int(observer["observer_valid"].sum()) == observer_count,
+            f"Expected {observer_count} common valid observers")
     return observer
 
 
@@ -85,19 +102,19 @@ def model_location(geometry):
     return dict(lon=lon, lat=lat, method="inverse EPSG:6677 of mean actual cell-centre easting/northing")
 
 
-def solar_positions(geometry):
+def solar_positions(geometry, *, times=TIMES, dni=DNI):
     from voxcity.simulator.solar.temporal import get_solar_positions_astral
 
     location = model_location(geometry)
     lon, lat = location["lon"], location["lat"]
-    positions = get_solar_positions_astral(list(TIMES.values()), lon, lat)
+    positions = get_solar_positions_astral(list(times.values()), lon, lat)
     result = {}
-    for label, stamp in TIMES.items():
+    for label, stamp in times.items():
         azimuth, elevation = map(float, positions.loc[stamp, ["azimuth", "elevation"]])
         require(0 <= azimuth < 360 and 0 < elevation <= 90, f"Invalid Astral position for {label}")
         result[label] = dict(jst=stamp.isoformat(), utc=stamp.astimezone(timezone.utc).isoformat(),
                              azimuth=azimuth, elevation=elevation,
-                             beam_limit=float(DNI*np.sin(np.deg2rad(elevation))))
+                             beam_limit=float(dni*np.sin(np.deg2rad(elevation))))
     return location, result
 
 
@@ -109,39 +126,47 @@ def check_map(name, values, valid, upper, *, tolerance=TOL, unit="W/m²"):
             f"{name}: irradiance or reduction outside 0..{upper} {unit}")
 
 
-def combine_maps(components, valid, positions):
+def combine_maps(components, valid, positions, *, dhi=DHI, metrics=METRICS):
+    needed = METRICS if "global" in metrics else metrics
     result = {}
-    for scenario in SCENARIOS:
-        diffuse = map_name("diffuse", None, scenario)
-        check_map(diffuse, components[diffuse], valid, DHI)
-        result[diffuse] = components[diffuse]
+    if "diffuse" in needed:
+        for scenario in SCENARIOS:
+            diffuse = map_name("diffuse", None, scenario)
+            check_map(diffuse, components[diffuse], valid, dhi)
+            result[diffuse] = components[diffuse]
     for label, sun in positions.items():
         beam = sun["beam_limit"]
         for scenario in SCENARIOS:
-            direct = map_name("direct", label, scenario)
-            diffuse = map_name("diffuse", label, scenario)
-            total = map_name("global", label, scenario)
-            check_map(direct, components[direct], valid, beam)
-            result[direct] = components[direct]
-            result[total] = result[direct] + result[diffuse]
-            check_map(total, result[total], valid, beam + DHI)
-        for metric, upper in (("direct", beam), ("global", beam + DHI)):
+            if "direct" in needed:
+                direct = map_name("direct", label, scenario)
+                check_map(direct, components[direct], valid, beam)
+                result[direct] = components[direct]
+            if "global" in needed:
+                diffuse = map_name("diffuse", label, scenario)
+                total = map_name("global", label, scenario)
+                result[total] = result[direct] + result[diffuse]
+                check_map(total, result[total], valid, beam + dhi)
+        for metric, upper in (("direct", beam), ("global", beam + dhi)):
+            if metric not in metrics:
+                continue
             reduction = map_name(metric, label, "reduction")
             current, absent = (result[map_name(metric, label, scenario)] for scenario in SCENARIOS)
             result[reduction] = absent - current
             check_map(reduction, result[reduction], valid, upper)
-    result["diffuse_reduction"] = result["diffuse_no_canopy"] - result["diffuse_current"]
-    check_map("diffuse_reduction", result["diffuse_reduction"], valid, DHI)
+    if "diffuse" in metrics:
+        result["diffuse_reduction"] = result["diffuse_no_canopy"] - result["diffuse_current"]
+        check_map("diffuse_reduction", result["diffuse_reduction"], valid, dhi)
     return result
 
 
-def evaluate(models, valid, positions):
+def evaluate(models, valid, positions, *, dni=DNI, dhi=DHI, metrics=METRICS):
     from numba import get_num_threads, set_num_threads
     from voxcity.simulator.solar.radiation import (
         get_diffuse_solar_irradiance_map, get_direct_solar_irradiance_map, get_global_solar_irradiance_map,
     )
 
     timings, components, agreement = {}, {}, {}
+    needed = METRICS if "global" in metrics else metrics
 
     def calculate(label, api, model, *args, **kwargs):
         started = perf_counter()
@@ -153,22 +178,26 @@ def evaluate(models, valid, positions):
     set_num_threads(2)
     try:
         for scenario, model in models.items():
-            diffuse = map_name("diffuse", None, scenario)
-            components[diffuse] = calculate(diffuse, get_diffuse_solar_irradiance_map, model, DHI, **SVF)
-            for label, sun in positions.items():
-                direct = map_name("direct", label, scenario)
-                components[direct] = calculate(direct, get_direct_solar_irradiance_map, model,
-                                               sun["azimuth"], sun["elevation"], DNI)
+            if "diffuse" in needed:
+                diffuse = map_name("diffuse", None, scenario)
+                components[diffuse] = calculate(diffuse, get_diffuse_solar_irradiance_map, model, dhi, **SVF)
+            if "direct" in needed:
+                for label, sun in positions.items():
+                    direct = map_name("direct", label, scenario)
+                    components[direct] = calculate(direct, get_direct_solar_irradiance_map, model,
+                                                   sun["azimuth"], sun["elevation"], dni)
         # Check both component masks before the public total's fallback can hide a mismatch.
-        maps = combine_maps(components, valid, positions)
-        noon = positions["1200"]
-        for scenario, model in models.items():
-            public = calculate(f"public_global_1200_{scenario}", get_global_solar_irradiance_map,
-                               model, noon["azimuth"], noon["elevation"], DNI, DHI, **SVF)
-            check_map(f"public global {scenario}", public, valid, noon["beam_limit"] + DHI)
-            total = maps[map_name("global", "1200", scenario)]
-            np.testing.assert_allclose(public, total, atol=TOL, rtol=0, equal_nan=True)
-            agreement[scenario] = float(np.max(np.abs(public[valid]-total[valid])))
+        maps = combine_maps(components, valid, positions, dhi=dhi, metrics=metrics)
+        if "global" in metrics:
+            label = "1200" if "1200" in positions else next(iter(positions))
+            sun = positions[label]
+            for scenario, model in models.items():
+                public = calculate(f"public_global_{label}_{scenario}", get_global_solar_irradiance_map,
+                                   model, sun["azimuth"], sun["elevation"], dni, dhi, **SVF)
+                check_map(f"public global {scenario}", public, valid, sun["beam_limit"] + dhi)
+                total = maps[map_name("global", label, scenario)]
+                np.testing.assert_allclose(public, total, atol=TOL, rtol=0, equal_nan=True)
+                agreement[scenario] = float(np.max(np.abs(public[valid]-total[valid])))
     finally:
         set_num_threads(previous)
     return maps, timings, agreement

@@ -161,22 +161,26 @@ def matched_observers(current, absent, geometry, saved=None):
     return evidence | {"observer_origin": np.where(valid, origin, np.nan)}
 
 
-def validate_maps(maps, valid):
+def validate_maps(maps, valid, metrics=("b1", "b2")):
     for scenario in ("current", "no_canopy"):
-        values = maps[f"b1_{scenario}"]
-        require(values.shape == valid.shape and values.dtype == np.float64
-                and np.array_equal(np.isfinite(values), valid) and np.isnan(values[~valid]).all(),
-                f"B1 {scenario}: actual finite/NaN mask differs from observers")
-        require(((values[valid] >= 0) & (values[valid] <= HORIZONTAL_BEAM+TOL)).all(),
-                f"B1 {scenario}: direct irradiance outside physical range")
-        check_result(maps[f"b2_{scenario}"], valid)
-    require((maps["b2_no_canopy"][valid] == 0).all(), "B2 No-Canopy must be valid zero")
-    reduction = maps["b1_no_canopy"] - maps["b1_current"]
-    require((reduction[valid] >= -TOL).all(), "B1 reduction is negative beyond the inherited bound")
-    return reduction
+        if "b1" in metrics:
+            values = maps[f"b1_{scenario}"]
+            require(values.shape == valid.shape and values.dtype == np.float64
+                    and np.array_equal(np.isfinite(values), valid) and np.isnan(values[~valid]).all(),
+                    f"B1 {scenario}: actual finite/NaN mask differs from observers")
+            require(((values[valid] >= 0) & (values[valid] <= HORIZONTAL_BEAM+TOL)).all(),
+                    f"B1 {scenario}: direct irradiance outside physical range")
+        if "b2" in metrics:
+            check_result(maps[f"b2_{scenario}"], valid)
+    if "b2" in metrics:
+        require((maps["b2_no_canopy"][valid] == 0).all(), "B2 No-Canopy must be valid zero")
+    if "b1" in metrics:
+        reduction = maps["b1_no_canopy"] - maps["b1_current"]
+        require((reduction[valid] >= -TOL).all(), "B1 reduction is negative beyond the inherited bound")
+        return reduction
 
 
-def evaluate(current, absent, valid):
+def evaluate(current, absent, valid, *, metrics=("b1", "b2")):
     from matplotlib import pyplot as plt
     from numba import get_num_threads, set_num_threads
     from voxcity.simulator.solar.radiation import get_direct_solar_irradiance_map
@@ -189,6 +193,8 @@ def evaluate(current, absent, valid):
     try:
         for metric, calculate, settings in (("b1", get_direct_solar_irradiance_map, B1),
                                              ("b2", get_view_index, SETTINGS)):
+            if metric not in metrics:
+                continue
             for scenario, model in (("current", current), ("no_canopy", absent)):
                 before = array_identity(model.voxels.classes)
                 key = f"{metric}_{scenario}"
@@ -200,7 +206,9 @@ def evaluate(current, absent, valid):
         set_num_threads(previous)
         for number in set(plt.get_fignums()) - figures:
             plt.close(number)
-    maps["b1_reduction"] = validate_maps(maps, valid)
+    reduction = validate_maps(maps, valid, metrics)
+    if "b1" in metrics:
+        maps["b1_reduction"] = reduction
     return maps, duration
 
 
@@ -284,7 +292,7 @@ def run(base, trial, dates, source_audit, out):
           outputs={path.name: identify(path) for path in sorted(out.iterdir())}))
 
 
-def read_back(out, *, quantities=QUANTITIES):
+def read_back(out, *, quantities=QUANTITIES, write_result=True):
     import rasterio
 
     report = json.loads((out/"report.json").read_text(encoding="utf-8"))
@@ -305,7 +313,10 @@ def read_back(out, *, quantities=QUANTITIES):
                 error = np.hypot(x-arrays["easting"][::-1], y-arrays["northing"][::-1]).max()
                 require(np.isclose(error, report["display_affine_max_error_m"][name], rtol=0., atol=1e-9),
                         f"GIS centre mismatch: {name}")
-    write(out/"readback.json", dict(rasters=list(quantities), crs=6677, all_output_hashes_verified=True))
+    evidence = dict(rasters=list(quantities), crs=6677, all_output_hashes_verified=True)
+    if write_result:
+        write(out/"readback.json", evidence)
+    return evidence
 
 
 def main():

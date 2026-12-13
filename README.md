@@ -33,6 +33,8 @@ The [R5-B cumulative solar trial](docs/experiments/R5B_KOMAE_CUMULATIVE_SOLAR_20
 records the day and August totals from the saved Komae pair and the Chofu TMYx EPW.
 The [R5-C sunlight-hours trial](docs/experiments/R5C_KOMAE_SUNLIGHT_HOURS_20261211.md)
 records DSH and PSH from the CPU direct solar API for the same model and periods.
+The [saved-model evaluation guide](docs/ENVIRONMENT_EVALUATION.md) shows how to select
+these CPU evaluations and run or verify them with `python -m ouem.environment_evaluation`.
 
 [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md) retains the Generation 1 design and inherited
 B1/B2 definitions. [Roadmap v0.2](docs/planning/OUEM_Integrated_Roadmap_v0.2.md)

@@ -1,0 +1,20 @@
+{
+  "saved_pair": "../../data/work/r3-267-kunitachi-final",
+  "saved_report_sha256": "9cfa9498bd3917e1b5b59c56a527df245c5ea823d5b7b5322a56c90f3f15ca93",
+  "source_audit": "../../data/work/voxcity-190-259/installed-source-comparison.json",
+  "metrics": ["b1", "b2", "instant_direct", "instant_diffuse", "instant_global", "cumulative", "dsh", "psh"],
+  "instant": {
+    "date": "2026-08-01",
+    "times_jst": ["09:00", "12:00", "15:00"],
+    "dni_w_m2": 800,
+    "dhi_w_m2": 150
+  },
+  "weather": {
+    "receipt": "../../data/raw/weather/r5b-281-chofu/receipt.json",
+    "receipt_sha256": "799cc0676681fb2ae9cb3970f09d4443fee28a0a02c6188a14437190d6ded7cd",
+    "periods": {
+      "day": {"start": "08-01", "end": "08-01"},
+      "month": {"start": "08-01", "end": "08-31"}
+    }
+  }
+}
