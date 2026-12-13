@@ -1,4 +1,4 @@
-"""Audit the fixed hourly Chofu TMYx input against the VoxCity EPW reader."""
+"""Audit the approved hourly Chofu TMYx and select a continuous period."""
 
 import csv
 from datetime import datetime
@@ -11,7 +11,6 @@ import pandas as pd
 from ouem.r2_canopy_trial import identify, require
 
 
-SOURCE = "JPN_TK_Chofu.AP.476830_TMYx.2011-2025"
 PERIOD_DAYS = {"day": 1, "month": 31}
 
 
@@ -34,7 +33,10 @@ def read_weather(receipt_path):
     from voxcity.utils.weather.epw import read_epw_for_solar_simulation
 
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-    archive, epw = (receipt_path.parent/f"{SOURCE}.{suffix}" for suffix in ("zip", "epw"))
+    archive_name, epw_name = (receipt[key]["file"] for key in ("archive", "epw"))
+    require(all(name and name not in (".", "..") and "/" not in name and "\\" not in name and ":" not in name
+                for name in (archive_name, epw_name)), "Weather receipt must name local files beside it")
+    archive, epw = (receipt_path.parent/name for name in (archive_name, epw_name))
     inputs = {"weather_receipt": identify(receipt_path), "weather_zip": identify(archive, receipt["archive"]["sha256"]),
               "weather_epw": identify(epw, receipt["epw"]["sha256"])}
     with ZipFile(archive) as source:
@@ -71,16 +73,32 @@ def read_weather(receipt_path):
 
 
 def select_weather(frame, days):
+    return select_period(frame, "08-01", f"08-{days:02d}")
+
+
+def period_dates(start, end):
+    """Complete days in the non-leap typical calendar, with no year wrap."""
+    first, last = (datetime.strptime(f"2001-{value}", "%Y-%m-%d") for value in (start, end))
+    require(first.strftime("%m-%d") == start and last.strftime("%m-%d") == end and first <= last,
+            "Weather period needs ordered MM-DD dates in the non-leap typical calendar")
+    return first, last
+
+
+def select_period(frame, start, end):
     """Select by source month/day and verify the pinned API's inclusive DOY window."""
-    selected = frame[(frame.index.month == 8) & (frame.index.day <= days)]
-    require(len(selected) == days*24, f"Expected {days*24} hourly August records")
+    first_day, last_day = period_dates(start, end)
+    code = frame.index.month*100 + frame.index.day
+    selected = frame[(code >= first_day.month*100 + first_day.day) & (code <= last_day.month*100 + last_day.day)]
+    hours = ((last_day-first_day).days+1)*24
+    require(len(selected) == hours, f"Expected {hours} hourly records for {start} through {end}")
     first = selected.index[0]
-    expected = pd.date_range(datetime(first.year, 8, 1), periods=days*24, freq="h")
+    expected = pd.date_range(first_day.replace(year=first.year), last_day.replace(year=first.year, hour=23), freq="h")
+    require(len(expected) == hours, "A source leap day would interrupt the typical-calendar period")
     start_doy, end_doy = expected[0].dayofyear, expected[-1].dayofyear
     selected_doy_hour = (selected.index.dayofyear-1)*24 + selected.index.hour+1
     accepted = selected[(selected_doy_hour >= (start_doy-1)*24+1) & (selected_doy_hour <= end_doy*24)]
-    require(accepted.index.equals(selected.index), "Pinned VoxCity DOY window changes the selected August records")
-    require(selected.index.equals(expected), "Selected August timestamps are not an unbroken hourly series")
+    require(accepted.index.equals(selected.index), "Pinned VoxCity DOY window changes the selected records")
+    require(selected.index.equals(expected), "Selected timestamps are not an unbroken hourly series in one source year")
     return selected
 
 

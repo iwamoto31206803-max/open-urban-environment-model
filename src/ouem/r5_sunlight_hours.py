@@ -44,58 +44,61 @@ def schedule_evidence(schedule):
                 eligible_utc={mode: [time.isoformat() for time in schedule.index[schedule[mode]]] for mode in MODES})
 
 
-def accumulate(model, schedule, valid):
+def accumulate(model, schedule, valid, *, modes=MODES):
     from voxcity.simulator.solar.radiation import get_direct_solar_irradiance_map
 
-    dsh = np.zeros(valid.shape, dtype=np.int32)
-    psh = np.zeros_like(dsh)
+    counts = {mode: np.zeros(valid.shape, dtype=np.int32) for mode in modes}
     calls = 0
     require(not (schedule["psh"] & ~schedule["dsh"]).any(), "PSH includes a time outside DSH")
-    for hour in schedule[schedule["dsh"]].itertuples():
+    selected = "dsh" if "dsh" in modes else "psh"
+    for hour in schedule[schedule[selected]].itertuples():
         direct = get_direct_solar_irradiance_map(model, hour.azimuth, hour.elevation, 1., **B1_OPTIONS)
         limit = float(np.sin(np.deg2rad(hour.elevation)))
         check_map(f"unit-DNI direct {hour.Index}", direct, valid, limit)
         require((direct[valid] >= 0.).all(), f"Negative unit-DNI direct irradiance at {hour.Index}")
         sunlit = direct > 0.
-        dsh += sunlit
-        if hour.psh:
-            psh += sunlit
+        for mode in modes:
+            if getattr(hour, mode):
+                counts[mode] += sunlit
         calls += 1
-    return {mode: np.where(valid, count, np.nan) for mode, count in zip(MODES, (dsh, psh), strict=True)}, calls
+    return {mode: np.where(valid, count, np.nan) for mode, count in counts.items()}, calls
 
 
-def daily_reference(model, weather, sun, valid):
+def daily_reference(model, weather, sun, valid, *, modes=MODES):
     """Independent, explicit daily list of positive direct maps for the two modes."""
     from voxcity.simulator.solar.radiation import get_direct_solar_irradiance_map
 
-    masks = {mode: [] for mode in MODES}
+    masks = {mode: [] for mode in modes}
     for dni, (azimuth, elevation) in zip(weather["DNI"], sun[["azimuth", "elevation"]].to_numpy(), strict=True):
-        if elevation <= 0.:
+        if elevation <= 0. or ("dsh" not in modes and dni < PSH_DNI):
             continue
         direct = get_direct_solar_irradiance_map(model, azimuth, elevation, 1., **B1_OPTIONS)
-        masks["dsh"].append(direct > 0.)
-        if dni >= PSH_DNI:
-            masks["psh"].append(direct > 0.)
+        positive = direct > 0.
+        if "dsh" in modes:
+            masks["dsh"].append(positive)
+        if "psh" in modes and dni >= PSH_DNI:
+            masks["psh"].append(positive)
     return {mode: np.where(valid, np.count_nonzero(steps, axis=0) if steps else 0, np.nan)
             for mode, steps in masks.items()}
 
 
-def products(scenarios, valid, limits):
+def products(scenarios, valid, limits, *, modes=MODES):
     maps = {}
-    for mode in MODES:
+    for mode in modes:
         current, absent = (scenarios[scenario][mode] for scenario in SCENARIOS)
         for scenario, values in zip((*SCENARIOS, "reduction"), (current, absent, absent-current), strict=True):
             name = f"{mode}_{scenario}"
             check_map(name, values, valid, limits[mode], tolerance=0., unit="h")
             require(np.equal(values[valid], np.rint(values[valid])).all(), f"Fractional sunlight hours in {name}")
             maps[name] = values
-    for scenario in (*SCENARIOS, "reduction"):
-        require((maps[f"psh_{scenario}"][valid] <= maps[f"dsh_{scenario}"][valid]).all(),
-                f"PSH exceeds DSH for {scenario}")
+    if "dsh" in modes and "psh" in modes:
+        for scenario in (*SCENARIOS, "reduction"):
+            require((maps[f"psh_{scenario}"][valid] <= maps[f"dsh_{scenario}"][valid]).all(),
+                    f"PSH exceeds DSH for {scenario}")
     return maps
 
 
-def evaluate(models, weather, sun, schedule, valid, *, verify_day):
+def evaluate(models, weather, sun, schedule, valid, *, verify_day, modes=MODES):
     from numba import get_num_threads, set_num_threads
 
     limits = available_hours(schedule)
@@ -105,22 +108,22 @@ def evaluate(models, weather, sun, schedule, valid, *, verify_day):
     try:
         for scenario, model in models.items():
             started = perf_counter()
-            counts[scenario], calls = accumulate(model, schedule, valid)
-            require(calls == limits["dsh"], f"Unexpected direct API call count for {scenario}")
+            counts[scenario], calls = accumulate(model, schedule, valid, modes=modes)
+            require(calls == max(limits[mode] for mode in modes), f"Unexpected direct API call count for {scenario}")
             timings[scenario] = dict(direct_calls=calls, checked_hourly_maps=calls, seconds=perf_counter()-started)
             if verify_day:
                 started = perf_counter()
-                expected = daily_reference(model, weather, sun, valid)
-                for mode in MODES:
+                expected = daily_reference(model, weather, sun, valid, modes=modes)
+                for mode in modes:
                     np.testing.assert_array_equal(counts[scenario][mode], expected[mode], err_msg=f"{scenario} {mode}")
                 timings[scenario].update(reference_seconds=perf_counter()-started, reference_max_abs_error_h=0.)
     finally:
         set_num_threads(previous)
-    return products(counts, valid, limits), timings
+    return products(counts, valid, limits, modes=modes), timings
 
 
 def check_month(day, month, valid):
-    for name in QUANTITIES:
+    for name in day:
         require((day[name][valid] <= month[name][valid]).all(), f"Day exceeds month for {name}")
 
 
