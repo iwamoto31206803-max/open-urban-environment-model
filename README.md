@@ -5,10 +5,15 @@
 OUEM prepares reproducible 3D urban environment models from geospatial data
 and explores human-scale environmental assessment using external engines.
 Phase A covers model construction; Phase B covers solar/shade and green view.
-[Concept & Architecture v0.5](docs/OUEM_Concept_Architecture_v0.5.md) and
-[Integrated Roadmap v0.3](docs/planning/OUEM_Integrated_Roadmap_v0.3.md)
-set out the Generation 2 design and R1–R6 development plan registered by
-[PR #251](https://github.com/iwamoto31206803-max/open-urban-environment-model/pull/251).
+[Concept & Architecture v0.6](docs/OUEM_Concept_Architecture_v0.6.md) and
+[Integrated Roadmap v0.4](docs/planning/OUEM_Integrated_Roadmap_v0.4.md)
+describe the continued Generation 2 design and research priorities after R5-D.
+[Concept v0.5](docs/OUEM_Concept_Architecture_v0.5.md) and
+[Roadmap v0.3](docs/planning/OUEM_Integrated_Roadmap_v0.3.md) preserve the design
+registered by [PR #251](https://github.com/iwamoto31206803-max/open-urban-environment-model/pull/251).
+The next research focus is a replaceable canopy segmentation handoff and
+point-cloud-based canopy envelope development, followed by sensitivity and
+independent validation. These are planned, not implemented or formally accepted.
 The main design path uses PLATEAU buildings and TIN terrain with VoxCityGML.
 See the bounded R1 demonstrations in
 [Kunitachi](docs/experiments/R1_CITYGML_BASE_CITY_20261203.md) and
