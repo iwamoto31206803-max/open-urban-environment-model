@@ -102,8 +102,11 @@ configuration is a permanent rule.
 
 ## Relationship to existing documents
 
-[Concept & Architecture v0.5](OUEM_Concept_Architecture_v0.5.md) is the
-current Generation 2 design, registered by PR #251.
+[Concept & Architecture v0.6](OUEM_Concept_Architecture_v0.6.md) and
+[Roadmap v0.4](planning/OUEM_Integrated_Roadmap_v0.4.md) describe the continued
+Generation 2 design and research plan.
+[Concept v0.5](OUEM_Concept_Architecture_v0.5.md) preserves the initial
+Generation 2 design registered by PR #251.
 [Concept v0.4](OUEM_Concept_Architecture_v0.4.md) remains a reference for
 Generation 1 and inherited indicators.
 [v0.3](OUEM_Concept_Architecture_v0.3.md) and [v0.2](OUEM_Concept_Architecture_v0.2.md)
