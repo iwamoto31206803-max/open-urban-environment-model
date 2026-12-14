@@ -7,13 +7,15 @@ and explores human-scale environmental assessment using external engines.
 Phase A covers model construction; Phase B covers solar/shade and green view.
 [Concept & Architecture v0.6](docs/OUEM_Concept_Architecture_v0.6.md) and
 [Integrated Roadmap v0.4](docs/planning/OUEM_Integrated_Roadmap_v0.4.md)
-describe the continued Generation 2 design and research priorities after R5-D.
+describe the continued Generation 2 design and the R5-D planning baseline.
 [Concept v0.5](docs/OUEM_Concept_Architecture_v0.5.md) and
 [Roadmap v0.3](docs/planning/OUEM_Integrated_Roadmap_v0.3.md) preserve the design
 registered by [PR #251](https://github.com/iwamoto31206803-max/open-urban-environment-model/pull/251).
-The next research focus is a replaceable canopy segmentation handoff and
-point-cloud-based canopy envelope development, followed by sensitivity and
-independent validation. These are planned, not implemented or formally accepted.
+The [independent Canopy Envelope checkpoint](docs/experiments/R5EFG_INDEPENDENT_CANOPY_POC_20261214.md)
+records the bounded Kunitachi placement and sensitivity trials and the Komae
+full-area hold. The [Roadmap v0.5 proposal](docs/planning/OUEM_Integrated_Roadmap_v0.5.md)
+prioritizes checking real surrounding-domain support before interpreting period
+metrics. Scientific validity and formal Acceptance are **NOT_VERIFIED**.
 The main design path uses PLATEAU buildings and TIN terrain with VoxCityGML.
 See the bounded R1 demonstrations in
 [Kunitachi](docs/experiments/R1_CITYGML_BASE_CITY_20261203.md) and
@@ -47,7 +49,7 @@ records the Generation 1 milestones and evidence, following the earlier
 [v0.1 proposal](docs/planning/OUEM_Integrated_Roadmap_v0.1.md).
 
 The [Canopy Current State](docs/status/CANOPY_CURRENT_STATE.md) links the
-2026-11-29 bounded Kunitachi Stage 2 technical closeout and M4 handoff.
+Generation 2 checkpoint and preserves navigation to the earlier Kunitachi/M4 evidence.
 The [Kunitachi Candidate A closeout](docs/experiments/real_komae_source_h/M4_KUNITACHI_CANDIDATE_A_INTEGRATION.md#m4-stage-1-限定技術終了記録)
 records the approved M4 Stage 1 technical result for the integrated Building,
 Terrain and Canopy model. The [Kunitachi Candidate C record](docs/experiments/real_komae_source_h/M4_KUNITACHI_CANDIDATE_C_PREPARATION.md)
