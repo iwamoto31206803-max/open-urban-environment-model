@@ -6,16 +6,18 @@ OUEM prepares reproducible 3D urban environment models from geospatial data
 and explores human-scale environmental assessment using external engines.
 Phase A covers model construction; Phase B covers solar/shade and green view.
 [Concept & Architecture v0.6](docs/OUEM_Concept_Architecture_v0.6.md) and
-[Integrated Roadmap v0.4](docs/planning/OUEM_Integrated_Roadmap_v0.4.md)
-describe the continued Generation 2 design and the R5-D planning baseline.
+[Integrated Roadmap v0.5](docs/planning/OUEM_Integrated_Roadmap_v0.5.md)
+describe the Generation 2 design and current research priorities.
+[Roadmap v0.4](docs/planning/OUEM_Integrated_Roadmap_v0.4.md) records the R5-D
+planning baseline and the inherited R1–R5-D scope.
 [Concept v0.5](docs/OUEM_Concept_Architecture_v0.5.md) and
 [Roadmap v0.3](docs/planning/OUEM_Integrated_Roadmap_v0.3.md) preserve the design
 registered by [PR #251](https://github.com/iwamoto31206803-max/open-urban-environment-model/pull/251).
 The [independent Canopy Envelope checkpoint](docs/experiments/R5EFG_INDEPENDENT_CANOPY_POC_20261214.md)
 records the bounded Kunitachi placement and sensitivity trials and the Komae
-full-area hold. The [Roadmap v0.5 proposal](docs/planning/OUEM_Integrated_Roadmap_v0.5.md)
-prioritizes checking real surrounding-domain support before interpreting period
-metrics. Scientific validity and formal Acceptance are **NOT_VERIFIED**.
+full-area hold. The next research priority is checking real surrounding-domain
+support before interpreting period metrics. Scientific validity and formal
+Acceptance are **NOT_VERIFIED**.
 The main design path uses PLATEAU buildings and TIN terrain with VoxCityGML.
 See the bounded R1 demonstrations in
 [Kunitachi](docs/experiments/R1_CITYGML_BASE_CITY_20261203.md) and
