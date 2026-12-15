@@ -1,10 +1,12 @@
-# OUEM Integrated Roadmap v0.5 案 — 独自樹冠PoC後の優先順位
+# OUEM Integrated Roadmap v0.5 — 独自樹冠PoC後の優先順位
 
-2026-12-14 JST、[Issue #294](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/294)。
-基準main `30979c9626974f76961f30efef205dc4361abb77`。
-[Concept v0.6](../OUEM_Concept_Architecture_v0.6.md) の第2世代設計に沿って、
-[Roadmap v0.4](OUEM_Integrated_Roadmap_v0.4.md) のR5-E〜Hの到達点と優先順位を更新する提案。
-既存の技術・研究範囲とR1〜R5-Dの記録はv0.4を参照。個別の取得、計算、実装にはその範囲の承認が必要。
+**現行研究計画。** 2026-12-15 JSTに所有者が承認した
+[Issue #296](https://github.com/iwamoto31206803-max/open-urban-environment-model/issues/296) に基づき、
+[Concept v0.6](../OUEM_Concept_Architecture_v0.6.md) の第2世代設計のもとで
+R5-E〜Hの到達点と優先順位を更新する。採用時の基準mainは
+`2c6f5c9b07ed9ebce65d42ad0f74f4cf9f4b48c2`（PR #295）。
+[Roadmap v0.4](OUEM_Integrated_Roadmap_v0.4.md) はR5-D終了時点の計画として保全し、
+R1〜R5-Dの詳細と継承する技術・研究範囲を参照する。個別の取得、計算、実装にはその範囲の承認が必要。
 
 | 段階 | 到達点と今後 |
 | --- | --- |

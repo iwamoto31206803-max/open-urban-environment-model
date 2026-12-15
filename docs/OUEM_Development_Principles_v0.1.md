@@ -103,8 +103,10 @@ configuration is a permanent rule.
 ## Relationship to existing documents
 
 [Concept & Architecture v0.6](OUEM_Concept_Architecture_v0.6.md) and
-[Roadmap v0.4](planning/OUEM_Integrated_Roadmap_v0.4.md) describe the continued
-Generation 2 design and research plan.
+[Roadmap v0.5](planning/OUEM_Integrated_Roadmap_v0.5.md) describe the
+Generation 2 design and current research plan.
+[Roadmap v0.4](planning/OUEM_Integrated_Roadmap_v0.4.md) records the R5-D
+planning baseline and the inherited R1–R5-D scope.
 [Concept v0.5](OUEM_Concept_Architecture_v0.5.md) preserves the initial
 Generation 2 design registered by PR #251.
 [Concept v0.4](OUEM_Concept_Architecture_v0.4.md) remains a reference for

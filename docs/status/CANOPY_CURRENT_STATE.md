@@ -4,7 +4,7 @@ Generation 2 checkpoint: **2026-12-14**, main
 `30979c9626974f76961f30efef205dc4361abb77`. The
 [independent Canopy Envelope record](../experiments/R5EFG_INDEPENDENT_CANOPY_POC_20261214.md)
 owns the bounded Kunitachi placement and sensitivity evidence, the Komae
-full-area hold, and the preservation audit. The [Roadmap v0.5 proposal](../planning/OUEM_Integrated_Roadmap_v0.5.md)
+full-area hold, and the preservation audit. The current [Roadmap v0.5](../planning/OUEM_Integrated_Roadmap_v0.5.md)
 records the remaining surrounding-domain and independent-validation questions.
 
 The entries below preserve the earlier execution, saved-array QA and repeat comparison.

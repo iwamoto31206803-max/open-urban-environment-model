@@ -1,6 +1,8 @@
 # OUEM Concept & Architecture v0.6 — 第2世代の発展
 
-2026-12-14 JST 更新案。基準main `0ba24d61c45dacfb392ed6f0853ee2e7ea74ae76`（PR #286、R5-D終了）。本版を承認・マージした時点で第2世代の上位設計を更新する。旧 [Concept v0.5](OUEM_Concept_Architecture_v0.5.md) は第2世代への移行時の記録（PR #251）、[v0.4](OUEM_Concept_Architecture_v0.4.md) は第1世代・継承指標の参照元として保全する。[Roadmap v0.4](planning/OUEM_Integrated_Roadmap_v0.4.md) が次の計画を定める。本版は技術到達の更新と研究方向の承認であり、科学的妥当性、正式契約・Acceptance、商用・再配布の承認や個別実験の実行承認を含まない。
+2026-12-14 JST 更新案。基準main `0ba24d61c45dacfb392ed6f0853ee2e7ea74ae76`（PR #286、R5-D終了）。本版を承認・マージした時点で第2世代の上位設計を更新する。旧 [Concept v0.5](OUEM_Concept_Architecture_v0.5.md) は第2世代への移行時の記録（PR #251）、[v0.4](OUEM_Concept_Architecture_v0.4.md) は第1世代・継承指標の参照元として保全する。[Roadmap v0.4](planning/OUEM_Integrated_Roadmap_v0.4.md) は本Concept登録時の研究計画を記録する。本版は技術到達の更新と研究方向の承認であり、科学的妥当性、正式契約・Acceptance、商用・再配布の承認や個別実験の実行承認を含まない。
+
+現行の研究計画は [Roadmap v0.5](planning/OUEM_Integrated_Roadmap_v0.5.md)。
 
 ## 1. 目的
 

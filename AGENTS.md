@@ -11,7 +11,7 @@
   contracts, Acceptance, major dependencies or significant architecture. Existing
   task authorization counts; clarify consequential decisions not yet authorized.
 - Read relevant owners on demand before changing behavior, not the whole archive:
-  - [Concept v0.6](docs/OUEM_Concept_Architecture_v0.6.md) and [Roadmap v0.4](docs/planning/OUEM_Integrated_Roadmap_v0.4.md): continued Generation 2 design and research plan. Concept v0.5 and Roadmap v0.3 preserve the initial Generation 2 registration (PR #251).
+  - [Concept v0.6](docs/OUEM_Concept_Architecture_v0.6.md) and [Roadmap v0.5](docs/planning/OUEM_Integrated_Roadmap_v0.5.md) describe the Generation 2 design and current research plan. [Roadmap v0.4](docs/planning/OUEM_Integrated_Roadmap_v0.4.md) records the R5-D planning baseline and the inherited R1–R5-D scope. Concept v0.5 and Roadmap v0.3 preserve the initial Generation 2 registration (PR #251).
     [Concept v0.4](docs/OUEM_Concept_Architecture_v0.4.md) remains the Generation 1 and inherited B1/B2 reference, including its §7.1 inheritance from [v0.1](docs/OUEM_Concept_Architecture_v0.1.md).
   - [Phase A design](docs/Phase_A_Implementation_Design_v0.1.md): lifecycle and
     boundaries; read its current-status note before using historical status claims.
